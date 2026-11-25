@@ -1661,23 +1661,92 @@ List view 和阅读页不需要这条线。那里的跳跃按页面平面处理�
 
 ### 助手最终回复 · 2026-11-26 00:35 Asia/Shanghai
 
-检查已经去掉，门上的名称、Notes 和 Hockey 的标志也都换了，已经推送到 main，GitHub Pages 部署成功。old bilibili 的门还没加，原因在最后。
+I've removed the slow checks, and the door titles and the Notes and Hockey symbols are redrawn. Everything is pushed to main and GitHub Pages deployed successfully. The old bilibili door isn't in yet; the reason is at the end.
+
+**Checks**
+- I deleted 48 files: the browser checks, pixel checks, Godot reference-image comparisons and their verification record. I also removed the Playwright and pngjs dependencies.
+- What's left is the type check, the build and 10 unit tests for physics and pathfinding, which take a few seconds together. GitHub Actions still runs them before each deploy.
+- AGENTS.md now says to run only the build and unit tests after a change, and that you check the pages on the live site. Commit `75a283f` still has the deleted checks if you ever want them back.
+
+**Door titles and symbols**
+- **Titles:** they now use a single-line font called Relief SingleLine (free open-source licence). Each letter is drawn with the same white line as the door symbols, so the frames, symbols and titles all look like one pen. The letters have rounded line ends, and the ball can cover them like any other line. The old titles were a system font pasted onto the door as an image. The font ships inside the site and doesn't use Google Fonts, so it loads fine in China.
+- **Notes:** a notebook with an elastic band and a ribbon bookmark hanging from the bottom.
+- **Hockey:** a shot in progress. At the bottom left is an air hockey mallet seen from above (outer ring with the handle in the middle). At the top right is the puck it just hit, with three speed lines behind it.
+- The changes are in [door-title.ts](src/mono/door-title.ts), [notes-symbol.svg](src/mono/icons/notes-symbol.svg) and [hockey-symbol.svg](src/mono/icons/hockey-symbol.svg). ADR 0004 and GLOSSARY are updated.
+- The build and unit tests pass. I looked at the corridor and an enlarged view of the doors locally.
+
+**old bilibili doesn't need to go in the main repo**
+It can be published straight from its own repo. Once GitHub Pages is turned on for old-bilibili, it lives at `crisply2404.github.io/old-bilibili/`, on the same domain as your homepage. The main site just adds a door linking to `/old-bilibili/` and holds none of its files. If you later move the homepage to your own domain, old bilibili will automatically show up at `/old-bilibili/` there too.
+
+What's left is up to you:
+- **Where it gets built:** the video pool only exists on your computer, so GitHub Actions can't reach it. One option is to build the site locally and push it to a `gh-pages` branch in old-bilibili. The other is to commit the pool to old-bilibili and let its own Actions build it.
+- **What becomes public:** the site packs the whole pool, including every video in your favourites, into the public `app.js`. old-bilibili's PLAN.md says to wait until a public pool is ready before publishing.
+- **The door:** I'll add it only once `/old-bilibili/` loads; otherwise clicking it would give a 404.
+
+### 用户消息 · 2026-11-26 Asia/Shanghai
+
+请用中文，刚刚你说过的东西请复述一遍。还有你觉得有更好的字体吗？
+
+### 助手最终回复 · 2026-11-26 00:58 Asia/Shanghai
+
+**上一条回复的中文版**
+
+检查已经去掉，门上的名称、Notes 和 Hockey 的标志也都重画了，全部推送到 main，GitHub Pages 部署成功。old bilibili 的门还没加，原因在最后。
 
 **检查**
-- 删掉了浏览器自动检查、像素检查、Godot 参考图比较和对应的验证记录，一共 48 个文件，Playwright 和 pngjs 两个依赖也一起删了。
-- 保留类型检查、构建和 10 个物理与寻路单元测试，加起来几秒钟。GitHub Actions 部署前仍然会运行这些测试。
+- 删掉了 48 个文件：浏览器自动检查、像素检查、Godot 参考图比较和对应的验证记录。Playwright 和 pngjs 两个依赖也一起删了。
+- 留下的是类型检查、构建和 10 个物理与寻路单元测试，加起来几秒钟。GitHub Actions 每次部署前仍然运行它们。
 - AGENTS.md 改成：改完只运行构建和单元测试，页面效果由你在网站上看。删掉的检查在提交 `75a283f` 里还能找回。
 
 **门上的名称和标志**
-- 名称改用单线字体 Relief SingleLine（SIL OFL 开源许可）。每个字母都用门内图形同样的白色线条画出来，带圆形端帽，被球挡住时也会被遮住，门框、图形和名称成了同一种线条。原来的系统字体是贴在门上的一张图片。字体文件打包进网站，不依赖 Google Fonts，国内也能正常加载。
-- Notes：一本带松紧带的笔记本，底部垂下一条书签丝带。
-- Hockey：一次击球。左下是从上方看的气垫球球拍（外圈加中间的握把），右上是被打出去的冰球，后面拖着三条速度线。
-- 改动在 [door-title.ts](src/mono/door-title.ts)、[notes-symbol.svg](src/mono/icons/notes-symbol.svg) 和 [hockey-symbol.svg](src/mono/icons/hockey-symbol.svg)，ADR 0004 和 GLOSSARY 已经更新。构建和单元测试通过，我在本地看过走廊和放大的门图。
+- **名称：** 改用单线字体 Relief SingleLine（SIL OFL 开源许可）。每个字母都用门内图形同样的白色线条画出来，门框、图形和名称看起来出自同一支笔。字母带圆形端帽，球经过时会像其他线条一样被挡住。原来的名称是系统字体，作为图片贴在门上。字体文件打包进网站，不依赖 Google Fonts，国内也能正常加载。
+- **Notes：** 一本带松紧带的笔记本，底部垂下一条书签丝带。
+- **Hockey：** 一次击球。左下是从上方看的气垫球球拍（外圈加中间的握把），右上是刚被打出去的冰球，后面拖着三条速度线。
+- 改动在 [door-title.ts](src/mono/door-title.ts)、[notes-symbol.svg](src/mono/icons/notes-symbol.svg) 和 [hockey-symbol.svg](src/mono/icons/hockey-symbol.svg)，ADR 0004 和 GLOSSARY 已经更新。
+- 构建和单元测试通过，我在本地看过走廊和放大的门图。
 
 **old bilibili 不用放进主站仓库**
-可以直接从 old-bilibili 仓库发布。在 old-bilibili 仓库打开 GitHub Pages 以后，它的网址就是 `crisply2404.github.io/old-bilibili/`，和主页同一个域名。主站只加一扇门链接到 `/old-bilibili/`，主站仓库里不放它的任何文件。以后主页换成自己的域名，它也会自动出现在新域名的 `/old-bilibili/` 下。
+可以直接从 old-bilibili 自己的仓库发布。old-bilibili 打开 GitHub Pages 以后，网址就是 `crisply2404.github.io/old-bilibili/`，和主页同一个域名。主站只加一扇门链接到 `/old-bilibili/`，主站仓库里不放它的任何文件。以后主页换成自己的域名，old bilibili 也会自动出现在新域名的 `/old-bilibili/` 下。
 
-剩下要你决定的是发布本身：
-- 视频池只在你电脑上，GitHub Actions 拿不到。办法有两种：在本机构建好网站，推到 old-bilibili 的 `gh-pages` 分支发布；或者把池子提交进 old-bilibili 仓库，由它自己的 Actions 构建。
-- 网站会把整个池子（包括你收藏夹里的全部视频）打包进公开的 `app.js`。old-bilibili 的 PLAN.md 原本写的是等公开池子做好再发布。
-- 门要等 `/old-bilibili/` 能打开以后再加，不然点进去是 404。
+剩下要你决定的事：
+- **在哪里构建：** 视频池只在你电脑上，GitHub Actions 拿不到。一种办法是在本机构建好网站，推到 old-bilibili 的 `gh-pages` 分支；另一种是把池子提交进 old-bilibili 仓库，由它自己的 Actions 构建。
+- **哪些内容会公开：** 网站会把整个池子打包进公开的 `app.js`，包括你收藏夹里的全部视频。old-bilibili 的 PLAN.md 写的是等公开池子做好再发布。
+- **门：** 等 `/old-bilibili/` 能打开以后我再加，不然点进去是 404。
+
+**有没有更好的字体**
+
+在“用同一种线条画字”这个方向里，我觉得 Relief SingleLine 已经是最合适的。能这样画的只有单线字体，也就是每一笔只有一条中心线的字体。这类字体主要给绘图仪和激光雕刻用，选择不多：
+- **Hershey 字体：** 1967 年为早期绘图仪设计，曲线由短直线拼成，看起来比 Relief 老旧。
+- **EMS 系列：** Evil Mad Scientist 为 AxiDraw 绘图仪做的，Inkscape 自带。EMS Readability 和 Relief 类似，字形细节没有 Relief 讲究；EMS Tech 像工程图纸上的标注字，和等轴测的走廊很配，但更冷；EMS Casual Hand 是手写体，能呼应 Essays 的笔迹，和几何的门框不搭。
+- **普通字体（例如 Inter、Space Grotesk）：** 只能作为图片贴在门上，名称又会和线条画出来的场景分开。
+
+我觉得比换字体更值得试的是排法：全部大写（NOTES、ESSAYS）并加宽字距，像建筑图纸和门牌上的标注；或者全部小写（notes、essays），显得更安静。字体本身我会保留 Relief SingleLine。
+
+### 用户消息 · 2026-11-26 Asia/Shanghai
+
+那就直接从old-bilibili发布。还有你觉得要不要给old-bilibili搞个专属域名，最好能是免费省心的
+
+### 用户消息 · 2026-11-26 Asia/Shanghai
+
+这个tv symbol看着太平庸了，你不如直接用b old那个icon
+
+### 用户消息 · 2026-11-26 Asia/Shanghai
+
+这个也看着很平庸。你不如把我给的这个图标直接黑白线框化，你的b太单薄了，就一条线
+
+（附图：old bilibili 的应用图标，蓝底白色圆头 b，右上方粉色圆形贴纸写着 old。会话记录里取不到原图文件，没有保存到 `docs/chat-assets/`。）
+
+### 助手最终回复 · 2026-11-26 01:25 Asia/Shanghai
+
+old bilibili 已经从它自己的仓库发布，<https://crisply2404.github.io/old-bilibili/> 能打开。主站走廊左侧 `z = -1120` 加了它的门，列表形态的 Work 里也有它。
+
+- **发布方式：** 在本机用现在的池子（305 个视频）运行 `npm run build`，把 `dist/site/` 推到 old-bilibili 的 `gh-pages` 分支，GitHub Pages 自动从这个分支发布。old-bilibili 的 main 分支没有改动。以后 old bilibili 更新，要在本机重新构建并再推一次 `gh-pages`，步骤写在 ADR 0004。
+- **门上的图标：** 按你给的应用图标做成黑白线框：粗体 b 的外轮廓加碗部内孔，右上方圆形贴纸里写着向右倾斜的 old。电视和单线 b 两个版本已经换掉。
+- 构建和单元测试通过，已经提交并推送到 main。
+
+**要不要给 old bilibili 单独的域名**
+我觉得不用单独买。免费的独立域名（pp.ua、DNSHE 这类）上一级在别人手里，随时可能被收回或被浏览器拦截，不省心；付费的每个域名每年要单独续费。等主页买了域名，给 old bilibili 加一个子域名（例如 `old.你的域名`）就够了：DNS 加一条记录，在 old-bilibili 仓库的 Pages 设置里填上这个子域名，不另外花钱。在那之前，`crisply2404.github.io/old-bilibili/` 已经能用。换域名不会让国内访问变快，GitHub Pages 在国内时快时慢的问题还在。
+
+你发的图标原图在会话记录里找不到文件，没能存进 `docs/chat-assets/`，聊天记录里写了说明。
+
+用量上限已经到了。这一轮的发布、门和图标都已完成；GitHub Pages 这次部署是否成功我没来得及确认，上一轮中文复述在聊天记录里的排版也和实际发出的略有出入，还没改。

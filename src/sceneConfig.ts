@@ -19,6 +19,9 @@ export const doors: DoorConfig[] = [
     graphics: 'chuan-zi', group: 'work' },
   { id: 'hockey', title: 'Hockey', path: '/hockey/', side: 'right', z: -880, accent: '#ffffff',
     graphics: 'hockey', group: 'work' },
+  // old bilibili 由它自己仓库的 GitHub Pages 发布，主站只放这扇门。
+  { id: 'old-bilibili', title: 'old bilibili', path: '/old-bilibili/', side: 'left', z: -1120, accent: '#ffffff',
+    graphics: 'old-bilibili', group: 'work' },
 ];
 
 export const corridorEndZ = Math.min(...doors.map((door) => door.z)) - 180;

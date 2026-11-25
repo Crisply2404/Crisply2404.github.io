@@ -27,16 +27,7 @@ npm test
 npm run build
 ```
 
-`npm run test:list-play` checks the List view's keyboard movement and game cursor collisions. `npm run test:presence` checks two browsers against the real running relay. `npm run test:height-line` uses the same relay and a dev server on port 5175 to check that a Visitor ball shows its Height line in the air and hides it on the ground. Run `npm test` inside `presence/` to check joining, broadcasting, rate limits, leaving and twenty connected visitors.
-
-浏览器检查使用真实 Chrome 和 WebGL。启动 `npm run dev -- --port 5174 --strictPort` 后，在另一个终端运行：
-
-```sh
-npm run test:browser
-npm run test:reference
-```
-
-物件比较使用 `tests/fixtures/mono-tower/` 中由 Godot 4.7.2 实际渲染的 PNG，检查球体、三个轴向线条、两种门框与编号、接触标记、两种检查点、平台、尖刺和三种方向预览。浏览器操作检查覆盖键盘、镜头旋转、跳跃、安全寻路、自动进入门、触控和 DPR 2/3。
+`npm test` checks the physics and the safety navigation graph. Run `npm test` inside `presence/` to check joining, broadcasting, rate limits, leaving and twenty connected visitors. Page appearance and interaction are checked by hand on the published site.
 
 ## Deployment
 

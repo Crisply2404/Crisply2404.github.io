@@ -6,6 +6,7 @@ import { CONFIG, VIEWPORT, controlModeOrder, movementDirection, type WasdOrienta
 import { VisualBuilder } from './mono/objects';
 import { doorGraphics } from './mono/door-graphics';
 import { MonoRenderer } from './mono/renderer';
+import { HeightLine } from './mono/height-line';
 import { PhysicsEngine, PlayerState, physicsReady } from './mono/physics';
 import { SafetyNavigationGraph, navigationForce } from './mono/navigation';
 import { MobileControls } from './mono/mobile';
@@ -17,7 +18,7 @@ import { SpeechBubbles } from './speech';
 import { speechRange } from './presence-rules';
 
 type KeyName = 'w' | 'a' | 's' | 'd' | 'q' | 'e' | 'r' | ' ';
-interface RemoteAvatar { target: AvatarState; object: THREE.Group }
+interface RemoteAvatar { target: AvatarState; object: THREE.Group; heightLine: HeightLine }
 
 export class GameScene {
   private readonly root: HTMLElement;
@@ -28,6 +29,7 @@ export class GameScene {
   private readonly rendering: MonoRenderer;
   private readonly visualBuilder: VisualBuilder;
   private readonly localAvatar: THREE.Group;
+  private readonly localHeightLine: HeightLine;
   private readonly remoteAvatars = new Map<string, RemoteAvatar>();
   private readonly keys = new Set<KeyName>();
   private readonly listenerAbort = new AbortController();
@@ -64,6 +66,7 @@ export class GameScene {
     this.canvas = document.createElement('canvas'); this.canvas.className = 'scene-canvas'; this.root.append(this.canvas);
     this.rendering = new MonoRenderer(this.canvas); this.visualBuilder = new VisualBuilder(this.rendering);
     this.localAvatar = this.visualBuilder.createPlayerMesh();
+    this.localHeightLine = new HeightLine(this.visualBuilder, this.blocks); this.localAvatar.add(this.localHeightLine);
     this.camera.zoom = this.touchView ? 1.5 : 1;
     const stored = Number(localStorage.getItem('mono-wasd-orientation') ?? 2);
     if (!controlModeOrder.includes(stored as WasdOrientation)) throw new Error('Invalid WASD orientation');
@@ -303,6 +306,7 @@ export class GameScene {
     const center = this.player.pos.clone().add(this.viewOffset);
     this.camera.position.set(center.x + Math.sin(this.cameraAngle) * VIEWPORT.cameraDistance, center.y + VIEWPORT.cameraHeight, center.z + Math.cos(this.cameraAngle) * VIEWPORT.cameraDistance);
     this.camera.lookAt(center); this.localAvatar.quaternion.copy(this.camera.quaternion); for (const remote of this.remoteAvatars.values()) remote.object.quaternion.copy(this.camera.quaternion);
+    this.localHeightLine.update(); for (const remote of this.remoteAvatars.values()) remote.heightLine.update();
     this.camera.updateMatrixWorld();
     this.keepPlayerVisible();
     this.ripple.update(delta); this.scene.updateMatrixWorld(true);
@@ -332,7 +336,7 @@ export class GameScene {
   }
 
   private receiveAvatars(avatars: Map<string, AvatarState>): void {
-    for (const [id, avatar] of avatars) { let remote = this.remoteAvatars.get(id); if (!remote) { remote = { target: avatar, object: this.visualBuilder.createPlayerMesh() }; remote.object.position.set(avatar.x, avatar.y, avatar.z); this.remoteAvatars.set(id, remote); this.scene.add(remote.object); } else remote.target = avatar; }
+    for (const [id, avatar] of avatars) { let remote = this.remoteAvatars.get(id); if (!remote) { const object = this.visualBuilder.createPlayerMesh(); const heightLine = new HeightLine(this.visualBuilder, this.blocks); object.add(heightLine); remote = { target: avatar, object, heightLine }; remote.object.position.set(avatar.x, avatar.y, avatar.z); this.remoteAvatars.set(id, remote); this.scene.add(remote.object); } else remote.target = avatar; }
     for (const [id, remote] of this.remoteAvatars) if (!avatars.has(id)) {
       this.speech.remove(id);
       this.scene.remove(remote.object);

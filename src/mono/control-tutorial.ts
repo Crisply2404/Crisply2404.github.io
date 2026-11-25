@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BlockData } from './blocks';
 import { VIEWPORT, controlModeOrder, movementDirection, type WasdOrientation } from './config';
 import { ControlDiagram } from './control-preview';
+import { HeightLine } from './height-line';
 import { navigationForce } from './navigation';
 import { NavigationRipple } from './navigation-ripple';
 import { VisualBuilder } from './objects';
@@ -13,6 +14,7 @@ import rotateRight from './icons/rotate-right.svg';
 interface BallDemo {
   content: THREE.Group;
   avatar: THREE.Group;
+  heightLine: HeightLine;
   physics: PhysicsEngine;
   player: PlayerState;
 }
@@ -193,6 +195,7 @@ export class ControlTutorial {
       if (object.name === 'PlayerMesh') object.quaternion.copy(object.parent!.getWorldQuaternion(new THREE.Quaternion()))
         .invert().multiply(this.camera.quaternion);
     });
+    for (const demo of [this.movement, this.jumping, this.clicking]) demo?.heightLine.update();
     if (this.speechFinger) {
       const point = this.speakingBall.getWorldPosition(new THREE.Vector3()).project(this.camera);
       const scale = this.canvas.clientHeight / (this.camera.top - this.camera.bottom);
@@ -228,8 +231,9 @@ export class ControlTutorial {
   private createBallDemo(blocks: readonly BlockData[], position: THREE.Vector3, center: THREE.Vector3): BallDemo {
     const player = new PlayerState(); player.place(position);
     const avatar = this.builder.createPlayerMesh(); avatar.position.copy(position);
+    const heightLine = new HeightLine(this.builder, blocks); avatar.add(heightLine);
     const content = new THREE.Group(); content.add(this.builder.createLevelMesh(blocks), avatar); content.position.copy(center).negate();
-    return { content, avatar, player, physics: new PhysicsEngine(blocks) };
+    return { content, avatar, heightLine, player, physics: new PhysicsEngine(blocks) };
   }
 
   private animateStep(orientation: WasdOrientation): void {

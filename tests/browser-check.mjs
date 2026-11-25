@@ -112,10 +112,13 @@ assert.ok(Math.abs(afterRotation.x - beforeRotation.x) < Math.abs(afterRotation.
   `Continuous movement must preserve its world direction while rotating: ${JSON.stringify({ beforeRotation, afterRotation })}`);
 await page.keyboard.up('d'); await page.keyboard.press('r');
 await page.waitForFunction(() => window.game.player.grounded);
+const heightLineShown = () => window.game.localAvatar.getObjectByName('HeightLineDashes').visible;
+assert.equal(await page.evaluate(heightLineShown), false);
 await page.keyboard.down(' ');
-await page.waitForFunction(() => window.game.player.pos.y > 100);
+await page.waitForFunction(() => window.game.player.pos.y > 100 && window.game.localAvatar.getObjectByName('HeightLineDashes').visible);
 await page.keyboard.up(' ');
 await page.waitForFunction(() => window.game.player.grounded);
+await page.waitForFunction(() => !window.game.localAvatar.getObjectByName('HeightLineDashes').visible);
 assert.ok(Math.abs((await state()).y - 40.01) < 0.1);
 
 const clickWorld = async (x, z) => {

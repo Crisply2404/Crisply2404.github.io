@@ -51,6 +51,10 @@ Two fingers on the Game view canvas change orthographic zoom and camera position
 A temporary, uniformly styled ball representing one visitor currently in the Game view.
 _Avoid_: user avatar, profile ball
 
+**Height line**:
+A vertical line of short dashes connecting an airborne Game view ball's center to the top of the first standard block below it. It appears only while the ball's lowest point is more than 1 world unit above that surface, so grounded balls look unchanged. Dashes and gaps each span 6 world units along the vertical, including round caps, and are counted upward from the surface. It uses the screen-space stroke and depth rules, hides with its ball behind a Door, and applies to the local ball, Visitor balls and the Control tutorial's demonstration balls.
+_Avoid_: shadow, ground marker
+
 **Speech bubble**:
 A temporary message or message editor directly above its visitor ball. Only nearby visitors receive the message. New messages appear below earlier messages, which move upward smoothly. Each message expires independently. The editor opens and closes with an animated change in size and visibility; pressing outside it cancels the draft.
 

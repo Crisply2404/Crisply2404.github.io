@@ -4,6 +4,8 @@ import { MonoRenderer } from '../src/mono/renderer';
 import { CONFIG } from '../src/mono/config';
 import { ControlPreview } from '../src/mono/control-preview';
 import { NavigationRipple } from '../src/mono/navigation-ripple';
+import { HeightLine, heightLineDash, heightLinePeriod } from '../src/mono/height-line';
+import type { BlockData } from '../src/mono/blocks';
 import { doors } from '../src/sceneConfig';
 import { doorGraphics } from '../src/mono/door-graphics';
 import { doorTitleFont, doorTitleFontWeight } from '../src/mono/door-title';
@@ -366,7 +368,107 @@ async function runSiteChecks(): Promise<Record<string, unknown>> {
     check(Math.abs(width - CONFIG.thickness * devicePixelRatio) < 0.3 * devicePixelRatio, `Ripple ${axis} width ${width}`); checks += 1;
   }
   scene.clear();
-  return { checks, rippleWidths: widths, graphicWidths, readingErrors };
+  const heightLine = await heightLineChecks();
+  checks += heightLine.checks;
+  return { checks, rippleWidths: widths, graphicWidths, readingErrors, heightLine };
+}
+
+async function heightLineChecks(): Promise<{ checks: number; centroidErrors: number[]; areaErrors: number[]; widths: number[] }> {
+  let checks = 0;
+  const centroidErrors: number[] = [], areaErrors: number[] = [], widths: number[] = [];
+  const blocks: BlockData[] = Array.from({ length: 9 }, (_, index) => ({ gx: index % 3 - 1, gy: 0, gz: Math.floor(index / 3) - 1, type: 'standard' }));
+  const same = (a: ReturnType<typeof capture>, b: ReturnType<typeof capture>): boolean => a.data.every((value, index) => value === b.data[index]);
+  for (let view = 0; view < 4; view += 1) {
+    const angle = Math.PI / 4 + view * Math.PI / 2;
+    camera.position.set(Math.sin(angle) * 800, 640, Math.cos(angle) * 800); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    const pixelsPerUnit = canvas.height / (camera.top - camera.bottom);
+    const verticalScale = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).y;
+    scene.clear();
+    scene.add(builder.createLevelMesh(blocks));
+    const ball = builder.createPlayerMesh(), line = new HeightLine(builder, blocks);
+    ball.quaternion.copy(camera.quaternion); scene.add(ball);
+    const dashes = (): THREE.Object3D => line.getObjectByName('HeightLineDashes')!;
+    const withAndWithout = (position: THREE.Vector3): [ReturnType<typeof capture>, ReturnType<typeof capture>] => {
+      ball.position.copy(position);
+      ball.add(line); line.update(); const shown = capture();
+      ball.remove(line); const hidden = capture();
+      return [shown, hidden];
+    };
+
+    const [groundedLine, grounded] = withAndWithout(new THREE.Vector3(0, 40.02, 0));
+    check(same(groundedLine, grounded) && !dashes().visible, `A grounded ball must not show its height line in view ${view}`); checks += 1;
+    const [emptyLine, empty] = withAndWithout(new THREE.Vector3(200, 100.02, 0));
+    check(same(emptyLine, empty) && !dashes().visible, `A ball without a surface below must not show a height line in view ${view}`); checks += 1;
+
+    const airborneCenter = new THREE.Vector3(0, 100.02, 0);
+    const [airborneLine, airborne] = withAndWithout(airborneCenter);
+    const difference = (x: number, y: number): number => pixel(airborneLine, x, y) - pixel(airborne, x, y);
+    const center = project(airborneCenter), hiddenRadius = (CONFIG.playerRadius - CONFIG.thickness / 2) * pixelsPerUnit - 1;
+    let insideChanged = 0;
+    for (let y = Math.floor(center.y - hiddenRadius); y <= Math.ceil(center.y + hiddenRadius); y += 1)
+      for (let x = Math.floor(center.x - hiddenRadius); x <= Math.ceil(center.x + hiddenRadius); x += 1)
+        if ((x + 0.5 - center.x) ** 2 + (y + 0.5 - center.y) ** 2 < hiddenRadius ** 2 && difference(x, y) !== 0) insideChanged += 1;
+    check(insideChanged === 0, `The ball must hide the height line inside its outline in view ${view}: ${insideChanged} pixels`); checks += 1;
+    const width = CONFIG.thickness * pixelsPerUnit;
+    const expectedArea = width * (heightLineDash * verticalScale * pixelsPerUnit - width) + Math.PI * width * width / 4;
+    // 前四段完全位于球体轮廓下方。
+    for (let index = 0; index < 4; index += 1) {
+      const middle = project(new THREE.Vector3(0, 20 + index * heightLinePeriod + heightLineDash / 2, 0));
+      const lower = project(new THREE.Vector3(0, 20 + index * heightLinePeriod - heightLineDash / 2, 0)).y;
+      const upper = project(new THREE.Vector3(0, 20 + index * heightLinePeriod + heightLineDash * 1.5, 0)).y;
+      let area = 0, weighted = 0;
+      for (let y = Math.floor(lower); y <= Math.ceil(upper); y += 1)
+        for (let x = Math.floor(middle.x - width * 2); x <= Math.ceil(middle.x + width * 2); x += 1) {
+          const value = difference(x, y); area += value; weighted += value * (y + 0.5);
+        }
+      const centroidError = Math.abs(weighted / area - middle.y) / pixelsPerUnit;
+      const areaError = (area - expectedArea) / expectedArea;
+      check(centroidError < 0.25, `Height line dash ${index} is displaced by ${centroidError} in view ${view}`); checks += 1;
+      check(Math.abs(areaError) < 0.05, `Height line dash ${index} area ${area} expected ${expectedArea} in view ${view}`); checks += 1;
+      centroidErrors.push(centroidError); areaErrors.push(areaError);
+      let rowWidth = 0;
+      for (let x = Math.floor(middle.x - width * 2); x <= Math.ceil(middle.x + width * 2); x += 1) rowWidth += difference(x, middle.y);
+      check(Math.abs(rowWidth - width) < 0.1 * pixelsPerUnit, `Height line width ${rowWidth} expected ${width} in view ${view}`); checks += 1;
+      widths.push(rowWidth / pixelsPerUnit);
+      if (index < 3) {
+        const gap = project(new THREE.Vector3(0, 20 + index * heightLinePeriod + heightLineDash * 1.5, 0));
+        check(brightness(airborneLine, gap, 0) === brightness(airborne, gap, 0), `Height line gap ${index} is filled in view ${view}`); checks += 1;
+      }
+    }
+
+    ball.position.copy(airborneCenter); ball.add(line); line.update();
+    const towardCamera = camera.getWorldDirection(new THREE.Vector3()).negate();
+    const occluder = new THREE.Mesh(new THREE.BoxGeometry(30, 30, 30), builder.materialBlack);
+    occluder.quaternion.copy(camera.quaternion);
+    occluder.position.set(0, 45, 0).addScaledVector(towardCamera, 60); scene.add(occluder);
+    const blocked = capture();
+    let blockedLight = 0;
+    for (const index of [1, 2]) {
+      const middle = project(new THREE.Vector3(0, 20 + index * heightLinePeriod + heightLineDash / 2, 0));
+      blockedLight += brightness(blocked, middle, Math.ceil(width * 2));
+    }
+    check(blockedLight === 0, `A block in front must hide the height line in view ${view}`); checks += 1;
+    scene.remove(occluder); occluder.geometry.dispose();
+
+    ball.position.set(0, 190.02, 0); line.update();
+    const tall = dashes().children.filter((dash) => dash.visible).length;
+    ball.position.copy(airborneCenter); line.update();
+    const short = dashes().children.filter((dash) => dash.visible).length;
+    check(tall === Math.ceil(170.02 / heightLinePeriod) && short === Math.ceil(80.02 / heightLinePeriod),
+      `Height line dash count ${tall}, ${short} is incorrect`); checks += 1;
+
+    ball.remove(line); scene.remove(ball);
+    const door = builder.createSiteGate(new THREE.Vector3(0, 40.02, 0), angle, doorGraphics.notes);
+    scene.add(door); await builder.ready();
+    const doorOnly = capture();
+    ball.position.set(0, 88, 0).addScaledVector(towardCamera, -40); ball.add(line); scene.add(ball); line.update();
+    check(dashes().visible, 'The door occlusion check requires an airborne ball');
+    const behindDoor = capture();
+    check(same(doorOnly, behindDoor) && !line.visible, `A door hiding the ball center must hide its height line in view ${view}`); checks += 1;
+    scene.traverse((object) => { if (object instanceof THREE.Mesh) object.geometry.dispose(); });
+  }
+  scene.clear();
+  return { checks, centroidErrors, areaErrors, widths };
 }
 
 async function referencePixels(name: string): Promise<number[]> {

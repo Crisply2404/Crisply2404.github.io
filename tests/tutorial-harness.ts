@@ -1,6 +1,7 @@
 import '../src/styles.css';
 import { ControlTutorial } from '../src/mono/control-tutorial';
-import { physicsReady } from '../src/mono/physics';
+import type { HeightLine } from '../src/mono/height-line';
+import { physicsReady, type PlayerState } from '../src/mono/physics';
 
 await physicsReady;
 await document.fonts.load('600 24px "Mono Tower"');
@@ -24,9 +25,17 @@ async function runTutorialChecks(): Promise<Record<string, unknown>> {
   const modes = new Set<number>();
   const moveKeys = new Set<string>();
   const movementStates: string[] = [];
+  const jumping = (tutorial as unknown as { jumping: { player: PlayerState; heightLine: HeightLine } }).jumping;
+  const jumpDashes = jumping.heightLine.getObjectByName('HeightLineDashes')!;
+  let airborneFrames = 0;
   let checks = 0;
   for (let tick = 0; tick < 780; tick += 1) {
     tutorial.update(1 / 60);
+    if (jumping.player.grounded) check(!jumpDashes.visible, 'A grounded tutorial ball must not show its height line');
+    if (jumping.player.pos.y > 70) {
+      check(jumpDashes.visible, 'The jumping tutorial ball must show its height line');
+      airborneFrames += 1;
+    }
     if (!mobile) {
       const active = [...root.querySelectorAll<HTMLElement>('.tutorial-wasd .is-active')].map((key) => key.dataset.key!).join('');
       check(active.length === 1, 'WASD must keep one held key visible throughout each movement segment');
@@ -97,6 +106,7 @@ async function runTutorialChecks(): Promise<Record<string, unknown>> {
     check(heldSegments.slice(0, -1).every((length) => length >= 45 && length <= 49),
       `WASD must not blink during held movement: ${heldSegments.join(', ')}`); checks += 1;
   }
+  check(airborneFrames > 0, 'The tutorial jump must leave the ground'); checks += 1;
   check(frames.every((samples, index) => samples.size >= (!mobile && index === 4 ? 3 : 4)),
     `Each control requires an animated game diagram: ${frames.map((samples) => samples.size).join(', ')}`); checks += 1;
   const opacity = Number(root.querySelector<HTMLElement>('.control-tutorial')!.style.opacity);
@@ -105,7 +115,7 @@ async function runTutorialChecks(): Promise<Record<string, unknown>> {
   check(root.querySelector('.control-tutorial') === null, 'Tutorial must release its elements after fading'); checks += 1;
   tutorial.update(1); tutorial.dispose();
   return { checks, mobile, modes: [...modes], moveKeys: [...moveKeys], fingerFrames: fingerFrames.size,
-    frames: frames.map((samples) => samples.size) };
+    frames: frames.map((samples) => samples.size), airborneFrames };
 }
 
 Object.assign(window, { runTutorialChecks });

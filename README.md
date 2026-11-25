@@ -27,7 +27,7 @@ npm test
 npm run build
 ```
 
-`npm run test:list-play` checks the List view's keyboard movement and game cursor collisions. `npm run test:presence` checks two browsers against the real running relay. Run `npm test` inside `presence/` to check joining, broadcasting, rate limits, leaving and twenty connected visitors.
+`npm run test:list-play` checks the List view's keyboard movement and game cursor collisions. `npm run test:presence` checks two browsers against the real running relay. `npm run test:height-line` uses the same relay and a dev server on port 5175 to check that a Visitor ball shows its Height line in the air and hides it on the ground. Run `npm test` inside `presence/` to check joining, broadcasting, rate limits, leaving and twenty connected visitors.
 
 浏览器检查使用真实 Chrome 和 WebGL。启动 `npm run dev -- --port 5174 --strictPort` 后，在另一个终端运行：
 

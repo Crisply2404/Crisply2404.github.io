@@ -24,6 +24,7 @@
     "test:letters": "node tests/letter-collision-check.mjs",
     "test:presence": "node tests/presence-check.mjs",
     "test:speech": "node tests/speech-check.mjs",
+    "test:height-line": "node tests/height-line-check.mjs",
     "test:history": "npm run build && node tests/history-check.mjs",
     "test:reference": "node tests/reference-check.mjs"
   },

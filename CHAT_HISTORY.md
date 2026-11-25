@@ -1330,3 +1330,317 @@ Thoughts 前两轮的聊天记录因为断网只提交在本地，现在网通�
 
 **Thoughts**
 - 这一轮照新规则来：上一个提交「记录第 52–54 轮」是我做的，而且还是最新的提交，所以把这一轮的记录 amend 进去，改名为「记录第 52–55 轮」，再用 `--force-with-lease` 推上去，没有新建提交。
+
+### 用户消息 · 2026-11-24 15:20 Asia/Shanghai
+
+阅读我们工作目录以及工作目录相关的codex jsonl会话文件以及聊天记录，先获得背景信息，然后我再告诉你继续做什么。注意你也要采用聊天记录中你觉得要遵守的skill，如果你用不盲从的视角来看觉得应该遵守的话。
+
+### 助手最终回复 · 2026-11-24 Asia/Shanghai
+
+背景已经读完，可以继续。
+
+**读了什么**
+- 仓库文档：`AGENTS.md`、`README.md`、`GLOSSARY.md`、`docs/agents/`、ADR 目录，还有 `CHAT_HISTORY.md` 全文。
+- Codex 会话：`~/.codex/sessions` 里工作目录是本仓库的会话大约一百个，时间从 10 月 8 日到 10 月 27 日，大部分是子代理。主线程是 `01a122b9…`，我重点读了它最后一部分：从 Playground 到 10 月 27 日导入 Windows 文稿。11 月 15、16 日改《我的心路历程》的两轮不在这些 Codex 会话里，以聊天记录为准。
+- `~/.codex/AGENTS.md`（你的全局规则），以及 `conversation-and-commits`、`ask-matt` 两个 skill。
+
+**项目现在的状态**
+- 主页用 Three.js 复刻 MONO TOWER 的走廊（Game view），另有 List view。门有 Notes、Essays、击鼓传字和 Hockey。击鼓传字在 `/chuan-zi/`，只发布私有仓库的构建产物；Hockey 在 `/hockey/`。
+- 联机用 Cloudflare Workers + Durable Objects，带附近对话。网页文字可以一个字一个字地推开。
+- Playground（Blivet、Penrose stairs）10 月 27 日已经撤回（`659f20b`），Issue #10 已关闭。
+- Windows 桌面的六份 Markdown 已经取回：三篇发布在网站上，另外三份放在被 Git 忽略的 `local-drafts/`。
+- 《我的心路历程》已按原稿恢复你的语气，四个提交合成了 `28c24de` 并强推。
+- Issue #9 还开着，相关的小改动继续合并到它。
+
+**我会照做的规则**
+- **`AGENTS.md`：**
+  - 每轮把你的原文和我的最终回复写进 `CHAT_HISTORY.md`。
+  - `mono-tower` 和 `chuan-zi` 源码不动，中间文件放 `.work/`。
+  - 改完跑检查、构建和浏览器检查。动到游戏物件时，还要和 Godot 参考图比较并记下误差。
+- **`conversation-and-commits`：**
+  - 成果验证通过，我就自己提交并推送。
+  - 你对同一件事要求再改时，我把改动 amend 进原提交，再用 `--force-with-lease=main:<原 hash>` 推送。
+  - 聊天记录和成果放进同一个提交。
+  - 公开仓库里隐去隐私，密钥只写变量名。
+- **`~/.codex/AGENTS.md`：** Claude Code 不会自动读取这份文件，我会照它执行，包括：
+  - 中文用词规则；
+  - 不用 Git 回滚，不用脚本或 sed 改代码；
+  - fast-fail，不用 mock；
+  - 疑问句只回答；
+  - 不主动用截图判断画面。
+
+  这一条我也记进了 Claude Code 的项目记忆，以后的会话会自动带上。
+- **Matt 的 skill 按需要用：**
+  - 需求有不清楚的地方，用 `grill-with-docs` 问你；
+  - 实现用 `implement` 或 `tdd`，完成后用 `code-review`；
+  - 确定下来的领域语言写进 `GLOSSARY.md` 和 ADR。
+
+**按 Claude Code 调整的两处**
+- `AGENTS.md` 写的 `apply_patch` 是 Codex 的编辑工具。我改用 Claude Code 的文件编辑工具（Edit、Write），作用相同。
+- 读会话时，我一开始把提取脚本放在了系统临时目录，后来按规则移到了 `.work/claude/`。以后中间文件都放在这里。
+
+这一轮只在 `CHAT_HISTORY.md` 里加了记录，没有其他改动。记录先留在工作区，随下一个提交一起进去。
+
+### 用户消息 · 2026-11-24 15:21 Asia/Shanghai
+
+我觉得得给我们个人网站搞个域名，你有什么想法？我希望尽可能便宜而且稳定而且不用我操心而且中国大陆用户能比较顺畅访问。
+
+### 助手最终回复 · 2026-11-24 15:26 Asia/Shanghai
+
+我的想法：在 **Cloudflare Registrar** 注册一个 **.com** 域名，比如 `crisply2404.com`（我没有查它是否已被注册，购买时以搜索结果为准）。主站继续放在 GitHub Pages，三个联机服务改用这个域名的子域名。
+
+**为什么选 Cloudflare 和 .com**
+- **便宜：** Cloudflare 按注册局成本价出售，不加价，续费和首年同价。.com 现在每年 11.17 美元，约 80 元人民币。.com 的价格由 Verisign 统一调整，涨幅小且提前公布，不会出现首年便宜、续费翻倍的情况。
+- **省心：** 域名、DNS 和三个 Worker 都在你已经登录的同一个 Cloudflare 账号里。可以开自动续费，也可以一次预付多年。注册人信息默认隐藏，不需要国内实名认证。
+- **不用备案：** 服务器在境外（GitHub、Cloudflare），不需要 ICP 备案。
+
+**对大陆访客最关键的一点**
+
+现在三个联机服务都用 `workers.dev` 地址：`crisply2404-presence.tcoinsm.workers.dev`、`chuan-zi-online.tcoinsm.workers.dev`、`hockey-lobby.tcoinsm.workers.dev`。国内社区普遍反映 `workers.dev` 在大陆遭到 DNS 污染。这样一来，大陆访客很可能看不到其他访客的球，击鼓传字和 Hockey 的联机也会连接失败。给 Worker 绑定自己域名下的子域名（Custom Domain）后，大陆一般可以连上。Cloudflare 要求 Custom Domain 所在域名的 DNS 由 Cloudflare 托管；在 Cloudflare 注册的域名，DNS 本来就在 Cloudflare，不用另外设置。
+
+**具体配置**
+- **主站：** `crisply2404.com` 和 `www` 指向 GitHub Pages，设为 DNS only（灰色云朵），由 GitHub 直接提供网页，并自动签发 HTTPS 证书。
+  - 旧地址 `crisply2404.github.io` 会自动跳转到新域名，已有链接继续有效。
+  - 在 GitHub 账号里验证这个域名，防止别人占用。
+- **联机：** 例如用 `presence.crisply2404.com`、`chuanzi.crisply2404.com`、`hockey.crisply2404.com` 分别绑定三个 Worker。然后更新 `VITE_PRESENCE_WS_URL`、`CHUAN_ZI_WS_URL`、`HOCKEY_LOBBY_WS_URL` 三个 secret。
+- **允许的来源：** 三个 Worker 的 `ALLOWED_ORIGINS` 现在都只写了 `https://crisply2404.github.io`，需要加上新域名，否则联机请求会被拒绝（403）。
+  - presence 的配置在本仓库。
+  - `chuan-zi` 和 `Hockey` 的配置在它们各自的仓库里。`AGENTS.md` 规定 `chuan-zi` 源码保持原样，所以改它的这一行需要你同意。
+
+**需要知道的限制**
+- **速度：** 顺畅程度和一般境外网站差不多。GitHub Pages 和 Cloudflare 免费版都没有大陆节点，大陆访问要走境外线路，不同运营商、不同时段的速度会有波动。用大陆节点就必须备案并购买国内服务，跟“不用操心”冲突，所以这个方案接受走境外线路。
+- **证据来源：** `workers.dev` 被污染、绑定自定义域名后可以访问，这两点主要来自国内社区的经验，Cloudflare 没有官方说明。配好以后，要用国内多地测速工具实际检查一遍。
+- **旧设置：** 换域名后，浏览器在旧地址下保存的设置不会带过来，比如上次选的网页形态或游戏形态、是否看过切换提示。老访客会重新看到首次进入时的提示。
+
+需要你本人做的只有购买：登录 Cloudflare，在 Registrar 里搜索域名并付款。
+
+来源：
+- [Cloudflare Registrar FAQ](https://developers.cloudflare.com/registrar/faq/)
+- [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/index.md)
+- [Cloudflare 域名价格（Reachkit）](https://reachkit.ai/directory/tools/cloudflare-registrar)
+- [Cloudflare 与 GoDaddy 价格对比](https://snazzysolutions.com/blog/hosting/cloudflare-vs-godaddy-domain-pricing)
+- [LINUX DO：Worker 绑定域名后国内可以打开](https://linux.do/t/topic/3207376)
+- [Cloudflare 免费版在中国大陆的实测](https://www.shuijingwanwq.com/2026/07/05/18913/)
+
+### 用户消息 · 2026-11-24 15:28 Asia/Shanghai
+
+怎么感觉有点贵，不觉得应该去更便宜的地方买域名吗
+
+### 助手最终回复 · 2026-11-24 15:33 Asia/Shanghai
+
+就 .com 来说，Cloudflare 已经是长期最便宜的地方，换一家买省不了钱。
+
+- **价格下限：** .com 的价格由注册局 Verisign 规定。从 11 月 1 日起，注册商每年要付给 Verisign 10.97 美元，再加 ICANN 收的 0.20 美元，合计 11.17 美元，这是所有注册商的成本。Cloudflare 就按这个价格卖，不加价。
+- **别家看着便宜的原因：** 多数是首年促销，第一年几美元，第二年起按续费价收。国内注册商的 .com 续费反而更贵：阿里云每年约 95 元，腾讯云约 90 元；Cloudflare 的 11.17 美元约合 80 元。
+- 域名每年都要交钱，所以比较价格要看续费价。
+
+想再便宜，只能换后缀。适合你的是 **.cn**：在腾讯云注册，续费每年约 38 元，比 .com 每年少花约 40 元。代价如下：
+- 要用身份证做实名认证。
+- .cn 由国内的注册局管理，可以直接暂停域名。你的网站内容出问题的可能性很小，但域名的处置权在国内。
+- 域名续费在腾讯云，DNS 和 Worker 在 Cloudflare，要管两个账号。
+- 网站放在境外，所以不需要备案。DNS 可以改用 Cloudflare，给 Worker 绑定子域名的方案照样能用。
+
+我的看法：每年只差 40 元左右，我还是选 Cloudflare 的 .com。它不用实名，不受国内注册局管理，域名、DNS、Worker 都在一个账号里，最符合你说的“稳定、不用操心”。如果你更看重这 40 元，.cn 也完全可以用，配置方式基本一样。
+
+来源：
+- [Cloudflare 价格变化（Snazzy Solutions）](https://snazzysolutions.com/blog/hosting/cloudflare-vs-godaddy-domain-pricing)
+- [.com 续费价格比较（EuroDNS）](https://www.eurodns.com/blog/who-offers-the-cheapest-domain-renewals-1)
+- [阿里云域名价格 2026](https://developer.aliyun.com/article/1709331)
+- [2026 年 5 月国内注册商价格盘点](https://22.vip/article/5733072845998635)
+- [备案与域名实名的关系](https://gkmix.com/icp-filing-guide/)
+- [cn 域名实名后能否用国外主机（西部数码）](https://www.west.cn/docs/251017.html)
+
+### 用户消息 · 2026-11-24 15:40 Asia/Shanghai
+
+.org呢，其他后缀呢，其他买域名的地方呢，你好像没有全面对比过？你去x.com搜索看看呢，看看大家都怎么弄域名
+
+skill：`x-search`
+
+### 助手最终回复 · 2026-11-24 16:14 Asia/Shanghai
+
+这次按**续费价**比较了常见后缀和注册商。续费价是第二年起每年都要付的钱，首年价大多是促销。数据来源：tld-list.com 今天的比价表、Porkbun 的公开价格接口、腾讯云的价格页。美元按 1 比 7.2 折算成人民币。
+
+**各后缀的最低续费价（每年）**
+
+| 后缀 | 最低续费 | 在哪家 | 说明 |
+|---|---|---|---|
+| .top | $4.05（约 29 元） | Spaceship | 长期是垃圾网站和钓鱼网站用得最多的后缀之一，链接更可能被微信、邮箱拦截 |
+| .cn | $4.90；腾讯云 38 元 | 阿里云 | 必须实名认证 |
+| .uk | $5.30（约 38 元） | Cloudflare | 2019 年起任何国家的人都能注册 |
+| .cc | $8.00（约 58 元） | Cloudflare | |
+| .com | $10.15～$11.17（约 73～80 元） | Sav、Spaceship、Cloudflare | 腾讯云 95 元 |
+| .org | $10.50～$11.20 | Dynadot、Cloudflare | 2019 年起取消了涨价上限 |
+| .net | $11.40 | Spaceship | 和 .com 差不多，没有优势 |
+| .xyz | $11.82 | Porkbun | 首年 1～2 美元，续费和 .com 一样贵；腾讯云续费 106 元 |
+| .dev | $12.20 | Cloudflare | |
+| .me | $15.53 | Spaceship | |
+| .io | $51.80 | Porkbun | |
+
+**注册商**
+- **Cloudflare：** 按成本价卖，注册和续费同价，自带隐私保护。要求 DNS 放在 Cloudflare，这正是我们配置 Worker 需要的。付款只支持信用卡和 PayPal。
+- **Spaceship：** .com 续费 $10.88，比 Cloudflare 每年少 $0.29，支持支付宝。注册局的成本是 $11.17（Verisign 收 $10.97，ICANN 收 $0.20），它卖得比成本还低，这个价格随时可能上调。
+- **Sav（.com $10.15）、Dynadot（.org $10.50）：** 也是低于或贴近成本的价格，公司规模较小。
+- **Porkbun：** .com 续费 $11.81，支持支付宝。
+- **Namecheap：** .com 续费 $20.18。
+- **腾讯云、阿里云：** .com 续费 95 元，是比较的几家里最贵的；.cn 便宜，但要实名。
+
+**X 上大家怎么弄域名**（X 搜索接口只覆盖最近 7 天的帖子）
+- 不少人转到 Cloudflare 按成本价续费：有人因为 [Namecheap 续费太贵，把域名都迁到了 Cloudflare](https://x.com/i/status/2125097835586900097)；有人 [.one 续费要 16.5 美元，换成 Cloudflare 的 .org，首年 8.5、续费约 11.5 美元](https://x.com/i/status/2123946778592710796)。
+- 也有人在 Spaceship 买、DNS 托管在 Cloudflare。有一条 [按续费算过账：Spaceship 每年比 Cloudflare 便宜约 0.3 美元](https://x.com/i/status/2124427350804759037)。
+- 不要只看首年价：[Namecheap 首年 $6.48，续费回到 $16 左右](https://x.com/i/status/2125096789460312253)。
+- 免费的二级域名也很热门，比如 [L53 送两年的 .ggff.net](https://x.com/i/status/2124846465990185443)。但它们有期限，而且归别人管理，不适合长期挂个人网站。
+- [Codeberg 11 月 18 日整站打不开](https://x.com/i/status/2123016619051958682)，原因是它的 .org 域名被注册商设成了 clientHold。域名稳不稳定，主要看注册商和账号状态，比如有没有开自动续费、联系邮箱是否有效。
+- 有一条回复说 [“cloudflare 买的域名，在国内访问会被运营商干扰”](https://x.com/i/status/2125037027712537052)，但没有给出依据。域名在哪家注册不影响访问线路，影响访问的是域名解析到的服务器 IP。我们的主站解析到 GitHub Pages。
+
+**我的建议**
+
+最便宜又稳定的是 **Cloudflare 的 .uk**：每年约 38 元，只有 .com 的一半；和 .cn 一样便宜，但不用实名认证。注册局 Nominet 很老牌。成本价、域名和 DNS 和 Worker 放在同一个账号，这些好处都和 .com 一样。唯一的代价是看起来像英国网站。
+
+如果你更在意大家最熟悉的 .com，就用 Cloudflare 的 .com，每年多花 40 元左右。Spaceship 每年只便宜 2 元左右，而且这个价格低于成本，不值得为它多管一个账号。
+
+如果你没有信用卡和 PayPal，可以在 Spaceship 用支付宝买（.uk $5.42，.com $10.88），再把 DNS 改到 Cloudflare，给 Worker 绑定子域名的方案照样能用。
+
+来源：
+- tld-list 比价：[.com](https://tld-list.com/tld/com)、[.org](https://tld-list.com/tld/org)、[.net](https://tld-list.com/tld/net)、[.uk](https://tld-list.com/tld/uk)、[.cn](https://tld-list.com/tld/cn)、[.top](https://tld-list.com/tld/top)、[.xyz](https://tld-list.com/tld/xyz)、[.cc](https://tld-list.com/tld/cc)、[.dev](https://tld-list.com/tld/dev)、[.me](https://tld-list.com/tld/me)
+- [Porkbun 价格接口](https://api.porkbun.com/api/json/v3/pricing/get)
+- [腾讯云域名价格](https://buy.cloud.tencent.com/domain/price)
+
+### 用户消息 · 2026-11-24 Asia/Shanghai
+
+你能不要只在x搜最近7天吗，能搜最近一整年吗，我希望便宜省心，我可以接受所有后缀的域名，不只是常见的
+
+### 助手最终回复 · 2026-11-25 07:36 Asia/Shanghai
+
+这次用 X 的全量搜索接口查了 2025-11-25 到 2026-11-25 这一整年的帖子，共 10 组关键词，每组按相关度取 100 条。另外用 tld-list.com 把 3537 个后缀按最低续费价排了一遍。人民币按 1 美元约 7.2 元估算。
+
+**能正常用的方案，按每年续费从低到高**
+
+| 方案 | 每年续费 | 好处 | 代价 |
+|---|---|---|---|
+| 免费域名：.pp.ua、DNSHE 子域名 | 0 元 | 可以接入 Cloudflare | 由小机构运营，可能哪天就停了；每年要手动续期 |
+| 纯数字 .xyz（6～9 位数字，比如 20240304.xyz） | 0.99 美元，加 ICANN 费约 8 元 | 注册局官网写明“每年都是 99 美分” | 名字只能是数字；.xyz 上垃圾网站多，链接可能被微信、邮箱当成可疑链接 |
+| 用 Google Workspace 土耳其区买 .com | 75 里拉，约 10 元 | 能拿到 .com，DNS 可以放到 Cloudflare | 不省心，见下文 |
+| .de（德国） | Spaceship 3.95 美元，约 28 元；Porkbun 4.07 美元 | 注册局 DENIC 是非营利机构，已经运行 40 年；2018 年起任何国家的人都能注册；Spaceship 支持支付宝 | 2026 年 5 月 DENIC 更换 DNSSEC 密钥时配置出错，.de 域名大范围解析失败；有人反映被 DENIC 要求补做身份验证 |
+| .uk（英国） | Cloudflare 5.30 美元，约 38 元 | 域名、DNS、Worker 都在 Cloudflare 一个账号里 | Cloudflare 只收信用卡或 PayPal |
+| .cn | 腾讯云 38 元 | | 必须实名认证 |
+| .com | Cloudflare 11.17 美元，约 80 元 | 最通用 | 最贵 |
+
+**Google Workspace 土耳其区这条**
+
+这是 X 上这一年讨论最多的便宜办法：用土耳其区的 Google 账号开 Workspace 试用，顺便用 75 里拉买一个 .com，然后取消 Workspace 订阅，域名会保留（[@leeking420，528 赞](https://x.com/i/status/2095757107098513595)、[@zenjiannova 的教程](https://x.com/i/status/2119706244521029720)、[@Leo_zhang2018](https://x.com/i/status/2107996461430718678)）。问题有这几个：
+- 最早的帖子是 2026 年 8 月发的，**还没有人真正续过费**。“续费同价”只是账单页面上显示的价格。Google 可以随时调整土耳其区的价格，里拉贬值也会带来调价。
+- 账号必须是土耳其区，否则付款会失败，而且这个域名会被占住，换账号也买不了（[回复](https://x.com/i/status/2120053981825437909)）。还需要能付外币的卡，有人卡在短信验证这一步（[回复](https://x.com/i/status/2120333161741918312)）。
+- 买完后 60 天内不能转出（[回复](https://x.com/i/status/2119713696956162433)）。
+
+**X 上的其他经验**
+- 比价只看续费价。有人算过 .com 十年的总价：Spaceship 约 683 元，Cloudflare 约 709 元，GoDaddy 约 1417 元（[@KeKeYa88](https://x.com/i/status/2093327972208197687)）。
+- netcup 不定期打折卖 .de：首年 3 欧元，之后每年续费 1.32 欧元（[@snzkYuurei](https://x.com/i/status/2026656720219681078)）。我查了 netcup 现在的价格：平时每月 0.42 欧元，一年约 5 欧元，1.32 欧元只在打折时才有。
+- 国家后缀归当地政府管。比如 .io 因为查戈斯群岛主权移交，后缀还保不保留至今没有定论（[@xiaomovps](https://x.com/i/status/2056361826078892175)）。.de 和 .uk 的注册局都很稳定。
+- 有些后缀不允许开隐私保护，注册人的姓名和地址会公开（[@HAOqbvhs](https://x.com/i/status/2119053821091647900)）。Spaceship 和 Cloudflare 都免费隐藏注册信息。
+
+**便宜但不推荐的**
+- .top、.click、.stream：续费 3～4 美元，但都是垃圾网站常用的后缀。
+- .my.id：每年不到 2 美元，但印尼的后缀可能要提供当地要求的身份材料。
+- Porkbun 价格表里最便宜的 .dot、.web 等是 Handshake 域名，普通浏览器打不开。
+- tld-list 上续费只要 0.49 美元的几条（.co.ao、.net.gg 等），注册价却要几十到几百美元，像是数据出错。
+
+**我的建议**
+
+要便宜又省心，选 **Spaceship 的 .de**：每年约 28 元，名字可以用字母，支持支付宝。买完把 DNS 改到 Cloudflare，之前说的 GitHub Pages 加 Worker 子域名的方案不变。后缀本身不影响大陆的访问线路。
+
+如果能接受纯数字的名字，纯数字 .xyz 每年约 8 元，是最便宜的正规域名。如果想把所有东西都放在 Cloudflare 一个账号里，就用 .uk，每年多花 10 元左右。
+
+来源：
+- [tld-list 全部后缀比价](https://tld-list.com/cheapest-domain-extensions)、[.de 比价与注册条件](https://tld-list.com/tld/de)
+- [.xyz 注册局的纯数字域名说明](https://gen.xyz/1111b)
+- [netcup 域名价格](https://www.netcup.com/en/domain/buy-register-domain)
+- [.de 解析故障（@landiantech）](https://x.com/i/status/2051864619740954950)、[DENIC 身份验证（@ajgunel）](https://x.com/i/status/2051644797824512423)
+- [免费 .pp.ua（@Lovislexus）](https://x.com/i/status/2114892336240963762)、[DNSHE（@jojeangsaing）](https://x.com/i/status/2116079544205783320)
+
+### 用户消息 · 2026-11-25 Asia/Shanghai
+
+会不安全吗
+
+### 助手最终回复 · 2026-11-25 08:13 Asia/Shanghai
+
+推荐的 Spaceship .de 是安全的。几个方案里，不安全的是免费域名和 Google Workspace 土耳其区这两种。
+
+**各方案的安全情况**
+- **Spaceship 的 .de：安全。** Spaceship 是 ICANN 认可的注册商，和 Namecheap 属于同一家公司，管理着 1000 多万个域名。我没有搜到它今年出过域名被盗的事件。.de 的注册局 DENIC 从 2018 年起不再公开个人注册信息，Spaceship 也免费隐藏注册信息。需要注意的是，DENIC 有时会要求注册人补做身份验证，所以注册信息要填真实的。
+- **纯数字 .xyz：** 安全性和普通域名一样。它的问题在名声：链接容易被垃圾邮件过滤或安全软件当成可疑链接，这和安全无关。
+- **Google Workspace 土耳其区：有风险。** 账号地区和你的实际所在地不一致，可能触发 Google 的风控，导致账号被暂停。域名的管理和续费都挂在这个 Google 账号下，账号出问题，域名也就跟着出问题。
+- **免费域名（.pp.ua、DNSHE 等）：不安全。** 上一级域名在运营者手里，他们随时可以把你的子域名指到别处，甚至用它申请 HTTPS 证书，冒充你的网站。免费后缀被滥用得多，还容易被浏览器的安全名单拦截。
+
+**不管选哪种，都要做的几件事**
+- 注册商账号和 Cloudflare 账号都开启两步验证。DNS 在谁手里，网站就在谁手里，Cloudflare 账号是最要紧的。
+- 开启自动续费，并打开转移锁（registrar lock）。域名一旦过期被别人注册，旧链接就会指向别人的网站。
+- 在 GitHub 账号里验证这个域名，防止别人在 GitHub Pages 上抢先绑定。以后哪个服务不用了，要同时删掉对应的 DNS 记录，不留指向空服务的记录。
+- 注册信息填真实的，联系邮箱保持能收信。注册商和注册局发核实邮件没人回，域名可能被暂停，Codeberg 那次就是域名被注册商暂停了解析。
+
+网站本身的安全不受影响：HTTPS 证书仍由 GitHub 自动签发，换域名不改变网站代码。
+
+来源：
+- [Spaceship 管理域名超过 1000 万](https://www.spaceship.com/pt/blog/spaceship-surpasses-ten-million-domains-under-management/)
+- [Namecheap 与 Spaceship 的钓鱼举报统计（DomainIncite）](https://domainincite.com/31645-namecheap-saw-116000-phishing-attacks-last-year)
+
+### 用户消息 · 2026-11-25 Asia/Shanghai
+
+你觉得我们的小球目前是不是应该加个维度的位置信息hint，例如给小球加上投射到地上的影子，不然无法分辨是上方着地还是在下方跃起的球？但是我觉得影子太俗了。你有什么好想法？
+
+### 助手最终回复 · 2026-11-25 21:29 Asia/Shanghai
+
+应该加，需要它的是 Game view 的走廊。走廊用正交镜头从斜上方观察，球体跳起时在屏幕上向上移动，沿地面往远处走时也在屏幕上向上移动，单看一个圆分不清这两种位置。原游戏靠脚下的正方形接触标记表示着地，走廊已经按你之前的要求去掉了它，现在画面里没有任何高度信息。访客球最明显，你不知道对方什么时候按了跳跃。
+
+我的想法是给离开地面的球加一条竖直的高度线：
+
+- **形状**：从球心垂直向下，连到正下方第一个方块的顶面。线条由等距的短线段组成，短线段与间隔各 6 世界单位（含圆形端帽），线宽、端帽和屏幕投影算法与平台棱线相同，线宽 2.5 世界单位。制图里断续的线表示辅助线，看起来像测量标记，球体不会显得被一根杆子撑着。
+- **只在空中出现**：着地时线长为零，画面和现在完全一样，不会把着地标识带回来。起跳后线条从地面向上伸长，回到地面时缩短消失。
+- **读法**：镜头只绕竖直方向旋转，所以竖直的线在任何镜头角度下都显示为屏幕上的竖线，和平台的斜向棱线、门框的连续竖线都能分开。线的底端是球体正下方的地面位置，长度是离地高度。往远处走的球没有线，跳起的球挂着线。
+- **短线段按地面排列**：从方块顶面向上计算位置，球体上升时已有的短线段保持不动，只在顶端增加，不会沿线条滑动闪烁。
+- **遮挡**：线条和其他棱线一样参与深度测试。球面遮挡球心以下被球体盖住的一段，方块和门遮挡位于它们后方的部分；门遮挡访客球球心而隐藏整个球体时，这条线一起隐藏。
+- **范围**：自己的球和所有访客球都显示。presence 同步的位置已经包含高度 y，服务器不需要改动。球体下方没有方块时不显示线条。
+
+List view 和阅读页不需要这条线。那里的跳跃按页面平面处理，跳起的小球会推开上方的文字，屏幕位置就是它的实际位置。
+
+### 用户消息 · 2026-11-25 Asia/Shanghai
+
+你觉得是英子好还是你提出的这个好，还是说有更好的其他点子？
+
+### 助手最终回复 · 2026-11-25 21:39 Asia/Shanghai
+
+我选高度线。影子放在这个游戏里有三个具体问题：
+
+- **影子只能画成白色圆圈，和导航涟漪重复。** 游戏只有黑色填充和白色线条，地面顶面是黑色，黑色影子看不见，只能用白色线条画出地面上的椭圆轮廓。走廊里已经有一种白色圆圈：点击地面后出现的导航涟漪，半径从 3 扩大到 36 世界单位，表示球要走到这里。半径 20 的影子和扩散到一半的涟漪几乎一样。手机上点击是主要操作，两种圆圈会同时出现在地面上。
+- **影子在着地时也存在。** 球站在地上时，椭圆前半段露在球体下方，形成一道白色弧线，位置和你去掉的正方形着地标识相同。高度线着地时长度为零，自然消失。
+- **多个访客一起跳时，影子和球的对应关系要靠眼睛判断。** 哪个影子属于哪个球，只能按上下位置推断。高度线直接把每个球和它正下方的地面点连在一起。
+
+影子的长处是谁都认识。高度线第一次看到时要想一下，但它只在跳跃时出现，自己按一次空格就能明白，访客球的线也是同一个规则。
+
+更好的点子我没有想到。AGENTS.md 要求保留原游戏物件的图案，球体本身不能改，高度信息只能放在球体外面。放在外面、又要同时说明离地多高和下方地面在哪里，最直接的形状就是一条连到地面的线。
+
+### 用户消息 · 2026-11-25 Asia/Shanghai
+
+那就按高度线实现吧
+
+### 用户消息 · 2026-11-25 Asia/Shanghai
+
+话说那堆乱七八糟的检查，你觉得要不要去掉或者精简掉，感觉没必要
+
+### 助手最终回复 · 2026-11-25 23:00 Asia/Shanghai
+
+高度线已经加上，并推送到 main，GitHub Pages 部署成功。
+
+- 走廊里自己的球和访客球离开地面时，球心到正下方方块顶面之间显示一条由短线段组成的竖线，着地时画面和原来一样。操作提示里的跳跃示意球也显示这条线，看提示就能明白它的意思。
+- 线条使用原游戏的 2.5 世界单位线宽和深度遮挡：被球挡住的一段不显示，门挡住球心时线和球一起隐藏，下方没有方块时不显示。
+- 代码在 [height-line.ts](src/mono/height-line.ts)。GLOSSARY 和 ADR 0004 记录了规则和不用影子的原因，验证数据写在 [mono-tower-verification.md](docs/mono-tower-verification.md)。
+
+检查结果：DPR 1/2/3 下各 84 项高度线像素检查通过，短线段中心与理论位置最多相差 0.033 世界单位，线宽 2.50 世界单位。Godot 参考图误差没有变化（最大 1.6508%），物理、完整浏览器、操作提示、视野、进门和 presence 检查通过。`test:door` 第一次运行出现一次页面加载超时，重新运行通过。
+
+关于要不要去掉或精简检查：
+
+- 刚才反复运行的对话检查，是为了确认一次失败是否由高度线造成。未改动的代码运行 12 次也失败 4 次，失败位置在等待收到消息和 8 秒计时，和高度线无关。这部分对比已经结束。
+- 高度线的像素检查我建议保留。它确认短线段的位置、线宽和遮挡，这些靠眼睛很难看出来，AGENTS.md 也要求修改绘制后做浏览器检查。
+- 新增的访客球双浏览器检查（`test:height-line`）可以去掉。它需要另外启动本地 Worker 和第二个开发服务器，只为了确认访客球用上了同一个高度线组件，对应的代码只有两行。
+- 对话检查本身在本机时好时坏，未改动的代码也一样，这次没有动它。
+
+`.claude/launch.json` 是我启动本地服务器用的配置，没有提交。

@@ -9,7 +9,7 @@ import transparentExitSign from './icons/exit_sign.svg';
 import font32 from './assets/font-32-0.png';
 import font64 from './assets/font-64-0.png';
 import fontMetrics from './assets/font-metrics.json';
-import { DoorTitle } from './door-title';
+import { doorTitleBaseline, doorTitleSegments } from './door-title';
 
 const flagCorners = [new THREE.Vector3(0, 30, 0), new THREE.Vector3(17, 25, 0), new THREE.Vector3(0, 19, 0)];
 
@@ -18,7 +18,6 @@ export class VisualBuilder {
   private readonly textures = new Set<THREE.Texture>();
   private readonly textureLoads: Promise<void>[] = [];
   private readonly fontTextures = new Map<number, THREE.Texture>();
-  private readonly doorTitles = new Set<DoorTitle>();
   public constructor(public readonly rendering: MonoRenderer) {}
 
   public createLevelMesh(blocks: readonly BlockData[], roundCaps = true): THREE.Group {
@@ -145,10 +144,7 @@ export class VisualBuilder {
     group.add(panel);
     group.add(this.createGateFrame());
     if (graphics) {
-      if (graphics.title) {
-        const title = new DoorTitle(graphics.title);
-        this.doorTitles.add(title); this.textureLoads.push(title.loaded); group.add(title);
-      }
+      if (graphics.title) group.add(this.createDoorTitle(graphics.title));
       const symbol = this.createDoorGraphic(graphics.symbol, 38);
       symbol.name = 'DoorSymbol'; symbol.position.y = 36;
       symbol.material = this.rendering.doorSymbol;
@@ -161,6 +157,21 @@ export class VisualBuilder {
       group.add(face);
     }
     return group;
+  }
+
+  private createDoorTitle(text: string): THREE.Mesh {
+    const title = this.createStroke(doorTitleSegments(text));
+    title.name = 'DoorTitle'; title.material = this.rendering.doorTitle;
+    title.position.y = doorTitleBaseline;
+    const cameraPosition = new THREE.Vector3();
+    const inverseGate = new THREE.Matrix4();
+    title.onBeforeRender = (_renderer, _scene, camera): void => {
+      camera.getWorldPosition(cameraPosition).applyMatrix4(inverseGate.copy(title.parent!.matrixWorld).invert());
+      // 同一份名称沿门平面水平转向，从门的背面看也保持正常阅读方向。
+      title.scale.x = cameraPosition.z < 0 ? -1 : 1;
+      title.updateMatrix(); title.updateWorldMatrix(false, false);
+    };
+    return title;
   }
 
   private createDoorGraphic(source: string, extent: number): THREE.Mesh {
@@ -176,10 +187,11 @@ export class VisualBuilder {
     const segments: Segment[] = [];
     for (const path of paths) {
       for (let index = 1; index < path.length; index += 1) {
-        if (path[index - 1].equals(path[index])) continue;
         const points = [path[index - 1], path[index]].map((point) => new THREE.Vector3(
           (point.x - center.x) * scale, -(point.y - center.y) * scale, 0,
         ));
+        // 圆弧首尾等处的相邻采样点只差浮点误差，缩放后可能重合。
+        if (points[0].distanceToSquared(points[1]) < 1e-12) continue;
         segments.push([points[0], points[1]]);
       }
     }
@@ -262,7 +274,6 @@ export class VisualBuilder {
 
   public dispose(): void {
     this.materialBlack.dispose();
-    for (const title of this.doorTitles) title.dispose();
     for (const texture of this.textures) texture.dispose();
   }
 

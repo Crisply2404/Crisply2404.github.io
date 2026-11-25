@@ -1,65 +1,74 @@
 import * as THREE from 'three';
+import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
+import type { Segment } from './blocks';
+import reliefSingleLine from './assets/relief-single-line.svg?raw';
 
-export function doorTitleFont(): string { return getComputedStyle(document.documentElement).fontFamily; }
-export function doorTitleFontWeight(): number {
-  const weight = Number(getComputedStyle(document.documentElement).getPropertyValue('--door-title-font-weight'));
-  if (!Number.isFinite(weight) || weight < 1 || weight > 1000) throw new Error('Door title font weight must be between 1 and 1000');
-  return weight;
+// 门名使用单线字体 Relief SingleLine，和门内图形一样由屏幕空间线条画出。
+export const doorTitleCapHeight = 14;
+export const doorTitleBaseline = 84;
+
+interface Glyph { name: string; advance: number; path: string }
+interface KerningPair { first: Set<string>; second: Set<string>; amount: number }
+interface SingleLineFont { capHeight: number; glyphs: Map<string, Glyph>; kerning: KerningPair[] }
+
+let font: SingleLineFont | undefined;
+
+function singleLineFont(): SingleLineFont {
+  if (font) return font;
+  const source = new DOMParser().parseFromString(reliefSingleLine, 'image/svg+xml');
+  const fontElement = source.querySelector('font');
+  const face = source.querySelector('font-face');
+  if (!fontElement || !face) throw new Error('Door title font lacks its font description');
+  const defaultAdvance = Number(fontElement.getAttribute('horiz-adv-x'));
+  const glyphs = new Map<string, Glyph>();
+  for (const glyph of source.querySelectorAll('glyph')) {
+    const unicode = glyph.getAttribute('unicode');
+    if (!unicode || Array.from(unicode).length !== 1) continue;
+    glyphs.set(unicode, {
+      name: glyph.getAttribute('glyph-name') ?? unicode,
+      advance: Number(glyph.getAttribute('horiz-adv-x') ?? defaultAdvance),
+      path: glyph.getAttribute('d') ?? '',
+    });
+  }
+  const names = (value: string | null): Set<string> => new Set(value?.split(',') ?? []);
+  const kerning = [...source.querySelectorAll('hkern')].map((pair) => ({
+    first: names(pair.getAttribute('g1')), second: names(pair.getAttribute('g2')), amount: Number(pair.getAttribute('k')),
+  }));
+  font = { capHeight: Number(face.getAttribute('cap-height')), glyphs, kerning };
+  return font;
 }
 
-export class DoorTitle extends THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
-  public loaded: Promise<void>;
-  private disposed = false;
-  private font = '';
-  private revision = 0;
-
-  public constructor(text: string) {
-    super(new THREE.PlaneGeometry(0, 0), new THREE.MeshBasicMaterial({
-      transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide,
-    }));
-    this.name = 'DoorTitle'; this.visible = false;
-    const cameraPosition = new THREE.Vector3();
-    const inverseGate = new THREE.Matrix4();
-    this.onBeforeRender = (_renderer, _scene, camera): void => {
-      const font = `${doorTitleFontWeight()} 256px ${doorTitleFont()}`;
-      if (font !== this.font) this.loaded = this.load(text, font);
-      camera.getWorldPosition(cameraPosition).applyMatrix4(inverseGate.copy(this.parent!.matrixWorld).invert());
-      // 同一份文字沿门平面转向，保持背面的阅读方向。
-      this.scale.x = cameraPosition.z < 0 ? -1 : 1;
-      this.updateMatrix(); this.updateWorldMatrix(false, false);
-    };
-    this.loaded = this.load(text, `${doorTitleFontWeight()} 256px ${doorTitleFont()}`);
+// 返回以基线为 y = 0、水平居中的线段，大写字母高度为 doorTitleCapHeight 世界单位。
+export function doorTitleSegments(text: string): Segment[] {
+  const { capHeight, glyphs, kerning } = singleLineFont();
+  const characters = Array.from(text).map((character) => {
+    const glyph = glyphs.get(character);
+    if (!glyph) throw new Error(`Door title font lacks "${character}"`);
+    return glyph;
+  });
+  let x = 0;
+  const paths = characters.map((glyph, index) => {
+    const path = glyph.path ? `<path d="${glyph.path}" transform="translate(${x} 0)"/>` : '';
+    const next = characters[index + 1];
+    const pair = next && kerning.find(({ first, second }) => first.has(glyph.name) && second.has(next.name));
+    x += glyph.advance - (pair ? pair.amount : 0);
+    return path;
+  });
+  const lines = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg">${paths.join('')}</svg>`).paths
+    .flatMap((path) => path.subPaths.map((subPath) => subPath.getPoints(12)));
+  const bounds = new THREE.Box2().setFromPoints(lines.flat());
+  if (bounds.isEmpty()) throw new Error('Door title requires visible letters');
+  const center = (bounds.min.x + bounds.max.x) / 2;
+  const scale = doorTitleCapHeight / capHeight;
+  // 字体坐标的 y 轴朝上，与门所在平面一致。
+  const place = (point: THREE.Vector2): THREE.Vector3 => new THREE.Vector3((point.x - center) * scale, point.y * scale, 0);
+  const segments: Segment[] = [];
+  for (const line of lines) {
+    for (let index = 1; index < line.length; index += 1) {
+      const segment: Segment = [place(line[index - 1]), place(line[index])];
+      if (segment[0].distanceToSquared(segment[1]) < 1e-12) continue;
+      segments.push(segment);
+    }
   }
-
-  public dispose(): void {
-    this.disposed = true;
-    this.geometry.dispose(); this.material.map?.dispose(); this.material.dispose();
-  }
-
-  private async load(text: string, font: string): Promise<void> {
-    this.font = font;
-    const revision = ++this.revision;
-    await document.fonts.load(font, text);
-    if (this.disposed || revision !== this.revision) return;
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Door titles require Canvas 2D');
-    const setFont = (): void => { context.font = font; context.fontKerning = 'normal'; };
-    setFont();
-    const metrics = context.measureText(text);
-    const scale = 14 / context.measureText('H').actualBoundingBoxAscent;
-    const padding = 4;
-    canvas.width = Math.ceil(metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight) + padding * 2;
-    canvas.height = Math.ceil(metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent) + padding * 2;
-    setFont(); context.fillStyle = '#fff';
-    context.fillText(text, padding + metrics.actualBoundingBoxLeft, padding + metrics.actualBoundingBoxAscent);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.name = `${font}: ${text}`;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    this.geometry.dispose();
-    this.geometry = new THREE.PlaneGeometry(canvas.width * scale, canvas.height * scale);
-    this.position.y = 84 + (canvas.height / 2 - padding) * scale;
-    this.material.map?.dispose();
-    this.material.map = texture; this.material.needsUpdate = true; this.visible = true;
-  }
+  return segments;
 }

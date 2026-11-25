@@ -23,6 +23,7 @@ export class MonoRenderer {
   public readonly gatePanel: THREE.ShaderMaterial;
   public readonly sitePanel: THREE.ShaderMaterial;
   public readonly doorSymbol: THREE.ShaderMaterial;
+  public readonly doorTitle: THREE.ShaderMaterial;
   private readonly target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   private readonly baseTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   private readonly viewport = new THREE.Vector2(1, 1);
@@ -58,6 +59,7 @@ export class MonoRenderer {
       stroke_width: { value: 1.5 },
     });
     this.doorSymbol.defines = { DOOR_SYMBOL: 1 };
+    this.doorTitle = this.shader(strokeVertex, include(strokeFragment, coverage), { stroke_width: { value: 1.5 } });
     const copyMaterial = new THREE.ShaderMaterial({
       uniforms: { image: { value: this.target.texture }, surface_depth: { value: this.target.depthTexture } },
       defines: transparent ? { TRANSPARENT_BACKGROUND: 1 } : {},

@@ -6,6 +6,8 @@ export type DoorGraphicId = 'notes' | 'essays' | 'chuan-zi' | 'hockey' | 'old-bi
 export interface DoorGraphics {
   title?: string;
   symbol: string;
+  // 图形最长边缩放到的世界单位长度，默认 38。
+  extent?: number;
 }
 
 export interface DoorConfig {

@@ -145,9 +145,8 @@ export class VisualBuilder {
     group.add(this.createGateFrame());
     if (graphics) {
       if (graphics.title) group.add(this.createDoorTitle(graphics.title));
-      const symbol = this.createDoorGraphic(graphics.symbol, 38);
+      const symbol = this.createDoorGraphic(graphics.symbol, graphics.extent ?? 38);
       symbol.name = 'DoorSymbol'; symbol.position.y = 36;
-      symbol.material = this.rendering.doorSymbol;
       group.add(symbol);
     } else {
       const face = new THREE.Mesh(new THREE.PlaneGeometry(64, 32), new THREE.MeshBasicMaterial({
@@ -174,18 +173,24 @@ export class VisualBuilder {
     return title;
   }
 
-  private createDoorGraphic(source: string, extent: number): THREE.Mesh {
+  private createDoorGraphic(source: string, extent: number): THREE.Group {
     const paths = new SVGLoader().parse(source).paths
       .filter((path) => path.userData?.style.stroke && path.userData.style.stroke !== 'none')
-      .flatMap((path) => path.subPaths.map((subPath) => subPath.getPoints(32)));
-    const bounds = new THREE.Box2().setFromPoints(paths.flat());
+      .flatMap((path) => {
+        // data-stroke-width 以世界单位指定这条线的线宽，未指定时使用门内图形的 1.5。
+        const width = Number(path.userData?.node.getAttribute('data-stroke-width') ?? 1.5);
+        if (!(width > 0)) throw new Error('Door graphic stroke width must be positive');
+        return path.subPaths.map((subPath) => ({ width, points: subPath.getPoints(32) }));
+      });
+    const bounds = new THREE.Box2().setFromPoints(paths.flatMap(({ points }) => points));
     const size = bounds.getSize(new THREE.Vector2());
     const longestSide = Math.max(size.x, size.y);
     if (!Number.isFinite(longestSide) || longestSide <= 0 || extent <= 0) throw new Error('Door graphic requires visible strokes');
     const center = bounds.getCenter(new THREE.Vector2());
     const scale = extent / longestSide;
-    const segments: Segment[] = [];
-    for (const path of paths) {
+    const segmentsByWidth = new Map<number, Segment[]>();
+    for (const { width, points: path } of paths) {
+      const segments = segmentsByWidth.get(width) ?? [];
       for (let index = 1; index < path.length; index += 1) {
         const points = [path[index - 1], path[index]].map((point) => new THREE.Vector3(
           (point.x - center.x) * scale, -(point.y - center.y) * scale, 0,
@@ -194,8 +199,15 @@ export class VisualBuilder {
         if (points[0].distanceToSquared(points[1]) < 1e-12) continue;
         segments.push([points[0], points[1]]);
       }
+      segmentsByWidth.set(width, segments);
     }
-    return this.createStroke(segments);
+    const group = new THREE.Group();
+    for (const [width, segments] of segmentsByWidth) {
+      const stroke = this.createStroke(segments);
+      stroke.material = this.rendering.doorSymbol(width);
+      group.add(stroke);
+    }
+    return group;
   }
 
   public addLabel(group: THREE.Group, text: string, height: number, color = '#fff', fontSize = 64, pixelSize = 0.35): void {

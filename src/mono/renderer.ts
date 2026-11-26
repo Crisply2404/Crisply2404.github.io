@@ -22,8 +22,8 @@ export class MonoRenderer {
   public readonly playerOutline: THREE.ShaderMaterial;
   public readonly gatePanel: THREE.ShaderMaterial;
   public readonly sitePanel: THREE.ShaderMaterial;
-  public readonly doorSymbol: THREE.ShaderMaterial;
   public readonly doorTitle: THREE.ShaderMaterial;
+  private readonly doorSymbols = new Map<number, THREE.ShaderMaterial>();
   private readonly target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   private readonly baseTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   private readonly viewport = new THREE.Vector2(1, 1);
@@ -54,11 +54,6 @@ export class MonoRenderer {
       'uniform sampler2D base_scene; uniform vec2 viewport_size; void main() { if (texture2D(base_scene, gl_FragCoord.xy / viewport_size).a < 0.5) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }',
       { base_scene: { value: this.baseTarget.texture } },
     );
-    this.doorSymbol = this.shader(strokeVertex, include(strokeFragment, coverage), {
-      base_scene: { value: this.baseTarget.texture },
-      stroke_width: { value: 1.5 },
-    });
-    this.doorSymbol.defines = { DOOR_SYMBOL: 1 };
     this.doorTitle = this.shader(strokeVertex, include(strokeFragment, coverage), { stroke_width: { value: 1.5 } });
     const copyMaterial = new THREE.ShaderMaterial({
       uniforms: { image: { value: this.target.texture }, surface_depth: { value: this.target.depthTexture } },
@@ -79,6 +74,20 @@ export class MonoRenderer {
     });
     this.materials.add(copyMaterial);
     this.copyScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMaterial));
+  }
+
+  // 门内图形的线条只画在门板上；同一线宽的图形共用一份材质。
+  public doorSymbol(width: number): THREE.ShaderMaterial {
+    let material = this.doorSymbols.get(width);
+    if (!material) {
+      material = this.shader(strokeVertex, include(strokeFragment, coverage), {
+        base_scene: { value: this.baseTarget.texture },
+        stroke_width: { value: width },
+      });
+      material.defines = { DOOR_SYMBOL: 1 };
+      this.doorSymbols.set(width, material);
+    }
+    return material;
   }
 
   public createFlagMaterial(): THREE.ShaderMaterial {

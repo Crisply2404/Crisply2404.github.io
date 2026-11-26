@@ -1717,10 +1717,17 @@ What's left is up to you:
 
 在“用同一种线条画字”这个方向里，我觉得 Relief SingleLine 已经是最合适的。能这样画的只有单线字体，也就是每一笔只有一条中心线的字体。这类字体主要给绘图仪和激光雕刻用，选择不多：
 - **Hershey 字体：** 1967 年为早期绘图仪设计，曲线由短直线拼成，看起来比 Relief 老旧。
-- **EMS 系列：** Evil Mad Scientist 为 AxiDraw 绘图仪做的，Inkscape 自带。EMS Readability 和 Relief 类似，字形细节没有 Relief 讲究；EMS Tech 像工程图纸上的标注字，和等轴测的走廊很配，但更冷；EMS Casual Hand 是手写体，能呼应 Essays 的笔迹，和几何的门框不搭。
+- **EMS 系列：** Evil Mad Scientist 为 AxiDraw 绘图仪做的，Inkscape 自带。
+  - EMS Readability 和 Relief 类似，字形细节没有 Relief 讲究。
+  - EMS Tech 像工程图纸上的标注字，和等轴测的走廊很配，但更冷。
+  - EMS Casual Hand 是手写体，能呼应 Essays 的笔迹，但和几何的门框不搭。
 - **普通字体（例如 Inter、Space Grotesk）：** 只能作为图片贴在门上，名称又会和线条画出来的场景分开。
 
-我觉得比换字体更值得试的是排法：全部大写（NOTES、ESSAYS）并加宽字距，像建筑图纸和门牌上的标注；或者全部小写（notes、essays），显得更安静。字体本身我会保留 Relief SingleLine。
+我觉得比换字体更值得试的是排法：
+- 全部大写（NOTES、ESSAYS）并加宽字距，像建筑图纸和门牌上的标注。
+- 全部小写（notes、essays），显得更安静。
+
+字体本身我会保留 Relief SingleLine。
 
 ### 用户消息 · 2026-11-26 Asia/Shanghai
 
@@ -1740,13 +1747,81 @@ What's left is up to you:
 
 old bilibili 已经从它自己的仓库发布，<https://crisply2404.github.io/old-bilibili/> 能打开。主站走廊左侧 `z = -1120` 加了它的门，列表形态的 Work 里也有它。
 
-- **发布方式：** 在本机用现在的池子（305 个视频）运行 `npm run build`，把 `dist/site/` 推到 old-bilibili 的 `gh-pages` 分支，GitHub Pages 自动从这个分支发布。old-bilibili 的 main 分支没有改动。以后 old bilibili 更新，要在本机重新构建并再推一次 `gh-pages`，步骤写在 ADR 0004。
-- **门上的图标：** 按你给的应用图标做成黑白线框：粗体 b 的外轮廓加碗部内孔，右上方圆形贴纸里写着向右倾斜的 old。电视和单线 b 两个版本已经换掉。
-- 构建和单元测试通过，已经提交并推送到 main。
+- **发布方式：** 我在本机用现在的池子（305 个视频）运行 `npm run build`，把 `dist/site/` 推到 old-bilibili 的 `gh-pages` 分支，GitHub Pages 自动从这个分支发布。old-bilibili 的 main 分支没有改动。以后 old bilibili 更新了，要在本机重新构建，再推一次 `gh-pages`，步骤写在 ADR 0004。
+- **门上的图标：** 按你给的应用图标做成了黑白线框。粗体 b 画外轮廓和碗部的内孔，右上方的圆形贴纸里写着向右倾斜的 old。之前的电视和单线 b 两版都已经换掉。
+- 构建和单元测试通过，已经提交并推送到 main（`7ea27b4`）。
 
 **要不要给 old bilibili 单独的域名**
-我觉得不用单独买。免费的独立域名（pp.ua、DNSHE 这类）上一级在别人手里，随时可能被收回或被浏览器拦截，不省心；付费的每个域名每年要单独续费。等主页买了域名，给 old bilibili 加一个子域名（例如 `old.你的域名`）就够了：DNS 加一条记录，在 old-bilibili 仓库的 Pages 设置里填上这个子域名，不另外花钱。在那之前，`crisply2404.github.io/old-bilibili/` 已经能用。换域名不会让国内访问变快，GitHub Pages 在国内时快时慢的问题还在。
+我觉得不用单独买。
+- 免费的独立域名（pp.ua、DNSHE 这类）的上一级域名在别人手里，随时可能被收回，也可能被浏览器拦截，不省心。
+- 付费的话，每个域名每年都要单独续费。
 
-你发的图标原图在会话记录里找不到文件，没能存进 `docs/chat-assets/`，聊天记录里写了说明。
+更省事的做法是：等主页买了域名，给 old bilibili 加一个子域名（例如 `old.你的域名`）。DNS 里加一条记录，再在 old-bilibili 仓库的 Pages 设置里填上这个子域名，不用另外花钱。在那之前，`crisply2404.github.io/old-bilibili/` 已经能用。另外，换域名不会让国内访问变快，GitHub Pages 在国内时快时慢的问题还在。
 
-用量上限已经到了。这一轮的发布、门和图标都已完成；GitHub Pages 这次部署是否成功我没来得及确认，上一轮中文复述在聊天记录里的排版也和实际发出的略有出入，还没改。
+你发的图标原图，我在会话记录里找不到文件，所以没能存进 `docs/chat-assets/`，聊天记录里写了说明。
+
+用量上限已经到了。这一轮的发布、门和图标都已经完成。还没做的有两件：
+- GitHub Pages 这次部署是否成功，我没来得及确认。
+- 上一轮的中文复述，聊天记录里的排版和实际发出的略有出入，还没改。
+
+### 用户消息 · 2026-11-26 Asia/Shanghai
+
+我的球会被essays那个门挡住，具体问题是走到essay那个门后面我的球会消失。这不符合我想要的效果。请你分析原因
+
+### 助手最终回复 · 2026-11-26 03:06 Asia/Shanghai
+
+Your ball disappears because of the door's occlusion rule, and the Essays door happens to sit where that rule fires right inside the corridor. Three things combine:
+
+**1. The door interiors are opaque**
+All four icon doors have a solid black panel inside. It writes depth and hides whatever is behind it. This was built on 11 October at your request: the ball and the door panels are both opaque and hide each other.
+
+**2. If the door hides the ball's centre, the whole ball is hidden**
+On 13 October you asked that a door covering the ball's centre should hide the whole ball, and an uncovered centre should show the whole ball. ADR 0004 and GLOSSARY record this rule, and the code is `updateDoorOcclusion` in [renderer.ts](src/mono/renderer.ts). Every frame it casts a ray from the ball's centre towards the camera. If the ray passes through any icon door's panel (58 × 72), it hides the ball's fill, outline and height line.
+- So when a door covers the ball, the ball vanishes all at once instead of being covered gradually.
+- Even if most of the ball is already outside the door frame, the whole ball disappears as long as its centre is behind the panel.
+
+**3. In the default view, the Essays door stands between the camera and the corridor**
+- Every door is turned 90 degrees, so the panels run along the corridor on both sides (x = ±80). The default camera sits at 45 degrees, above and to the right of the corridor (+x).
+- The camera looks at the left-side Notes door across the corridor, so a ball in the corridor is always in front of it. The right-side Essays door is closer to the camera, and the corridor lies behind it.
+- **The hidden area:** with the ball on the ground, the Essays door hides a parallelogram of about 46 × 58 world units in the right half of the corridor.
+  - x runs from 34 to 80.
+  - At x = 80, z runs from −429 to −371. The range moves further down the corridor as x gets closer to the middle, reaching −475 to −417 at x = 34.
+- When you walk towards the Essays door, the last 29 world units or so are inside this area, so the ball vanishes before it reaches the door. Walking from beside the door further down the corridor also takes you through it.
+- The Hockey door is on the right too, so the same thing happens there. When you turn the camera to the left side with Q/E (two of the four angles), the Notes, 击鼓传字 and old bilibili doors hide the corridor instead.
+
+The GitHub Pages deploy for last round's `7ea27b4` succeeded. I also fixed the previous two replies in the chat record that didn't match what I actually sent; that edit isn't committed yet.
+
+### 用户消息 · 2026-11-26 Asia/Shanghai
+
+感觉看着还是很丑，而且old太小了，完全看不见。你有什么想法？
+
+![用户图片](docs/chat-assets/2026-11-26-old-bilibili-door-1.png)
+
+### 助手最终回复 · 2026-11-26 03:10 Asia/Shanghai
+
+**现在难看的原因**
+- **b 只剩两条平行线。** 原图标里的 b 是一整块白色的字，外面只有一圈很窄的深色边。线框化以后只剩外轮廓和内孔，粗体的竖笔变成两条相距约 9 世界单位的平行线。门又是斜着 45 度看的，横向再压窄到七成左右，看起来像一个空心的泡泡字，和其他门里一笔画出来的图形也不是一路。
+- **old 只有约 6 世界单位高。** 门内图形整体缩放到 38 世界单位以内，贴纸里的 old 只剩这么大，线宽又固定是 1.5，笔画之间的空隙几乎被填满。电脑默认视野下，1 世界单位大约半个像素，old 只有三个像素左右。只要 old 还在贴纸里，就大不到能看清的程度。
+- 贴纸、14 度旋转和斜体叠在一起，细节都挤在右上角。
+
+**我的想法**
+1. **b 用一条很宽的线画。** 圆头粗体的 b，本身就是一条很宽、两端是圆头的线：一条竖笔加一个圆环。沿它的中心线画，线宽从 1.5 加到 6 到 7 世界单位，画出来就是一个填满的白色 b，和原图标一样，也不再是双线。用的还是现有的屏幕空间线条，遮挡规则不变。
+2. **old 移到门上方，作为门名。** 用和 Notes、Essays 一样的 Relief SingleLine，大写字母高度 14 世界单位。old 宽约 26 世界单位，比门窄，默认视野下也能看清。门上的 old 和门里的 b 正好是原图标的两部分。
+3. **贴纸去掉。** old 已经在门名里，b 右上角再画一个空圈，看起来像度数符号。
+
+这样做的代价：击鼓传字和 Hockey 门没有门名，old bilibili 会是 Work 里唯一有门名的项目门。列表里的名称仍然是 old bilibili。
+
+### 用户消息 · 2026-11-26 Asia/Shanghai
+
+我觉得不好，不要有门名
+
+### 助手最终回复 · 2026-11-26 08:25 Asia/Shanghai
+
+不加门名，图标全部画在门里，已经推送到 main，GitHub Pages 部署成功。
+
+- **b：** 改用一条 9 世界单位宽的线画竖笔和碗部，画出来是一个填满的白色 b，碗部留出内孔，和原图标一样。之前两条平行线的轮廓去掉了。
+- **贴纸：** 圆圈的线宽改成 2 世界单位，里面的 old 改成正写，去掉了旋转和倾斜，字比原来大了四成左右。
+- **整体：** 这扇门的图形放大到 50 世界单位，其他门是 38，给 old 留出空间。
+- 为了画这个图标，门内图形现在可以给单个元素指定线宽，也可以给单扇门指定图形大小。其他门的图形没有变化。ADR 0004 和 GLOSSARY 已经更新。
+
+我用游戏自己的渲染器在本地把这扇门放大看过：old 能看清，b 和门框之间留着空隙。电脑默认视野下整扇门很小，old 还是要放大视野才看得清。

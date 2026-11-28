@@ -1,6 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-linecap="round">
-  <circle cx="9" cy="31" r="8"/>
-  <circle cx="9" cy="31" r="3"/>
-  <circle cx="32" cy="8" r="6.5"/>
-  <path d="M25.3 14.7 18.2 21.8M29.3 16.6 24.7 21.2M23.4 10.7 18.8 15.3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -2 28 46" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Hockey 的球桌俯视图，按竖屏时的朝向放置：圆角桌边、中线、中圈、两端的球门和一颗冰球。 -->
+  <path d="M-9 0H9A3 3 0 0 1 12 3V39A3 3 0 0 1 9 42H-9A3 3 0 0 1 -12 39V3A3 3 0 0 1 -9 0Z"/>
+  <path d="M-12 21H12"/>
+  <circle cx="0" cy="21" r="5"/>
+  <path data-stroke-width="3.5" d="M-4.5 0H4.5"/>
+  <path data-stroke-width="3.5" d="M-4.5 42H4.5"/>
+  <circle data-stroke-width="2.6" cx="5" cy="30" r="1"/>
 </svg>

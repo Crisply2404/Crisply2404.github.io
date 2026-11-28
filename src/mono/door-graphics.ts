@@ -9,6 +9,6 @@ export const doorGraphics: Record<DoorGraphicId, DoorGraphics> = {
   notes: { title: 'Notes', symbol: notesSymbol },
   essays: { title: 'Essays', symbol: essaysSymbol },
   'chuan-zi': { symbol: chuanZiSymbol },
-  hockey: { symbol: hockeySymbol },
-  'old-bilibili': { symbol: oldBilibiliSymbol, extent: 50 },
+  hockey: { symbol: hockeySymbol, extent: 48 },
+  'old-bilibili': { symbol: oldBilibiliSymbol, extent: 53 },
 };

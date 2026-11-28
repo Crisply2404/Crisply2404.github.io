@@ -72,7 +72,7 @@ _Avoid_: transition, fade, wipe
 The two dashed lines on the floor that continue a Line of sight's edges from the Door's posts into the other Room, showing where the visible part ends. In the doorway they lie along the threshold.
 
 **Page card**:
-The card in the Room behind a site Door, projected upward like a projector from the floor's edge farthest from the Door, parallel to and facing the Door. It unfolds while the Room is in sight and folds away otherwise, and it adds onto what lies behind it like projected light. Notes and Essays show their page name and article titles; each project shows a drawn impression of the project with its name inside. Once the ball has walked deep enough toward it, the view turns to face the card, fills the screen with it and the real page replaces it.
+The card in the Room behind a site Door, projected upward like a projector from the floor's edge farthest from the Door, parallel to and facing the Door. It unfolds while the Room is in sight and folds away otherwise, and it is opaque: whatever lies behind it is hidden. Notes and Essays show their page name and article titles; each project shows a drawn impression of the project with its name inside. Once the ball has walked deep enough toward it, the view turns to face the card, fills the screen with it and the real page replaces it.
 _Avoid_: page sheet, preview, screenshot
 
 **Zone**:

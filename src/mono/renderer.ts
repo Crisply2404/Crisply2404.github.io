@@ -118,22 +118,15 @@ export class MonoRenderer {
     return material;
   }
 
-  // 门后投出来的页面卡片：贴图原样输出，不做颜色换算，参与视线裁剪。平时像投影的光一样叠加在后面的东西上，
-  // 不写深度，后面的球和线条透得过来；opaque 为 true 时变成不透明，挡住后面的东西。只画正面。
+  // 门后投出来的页面卡片：贴图原样输出，不做颜色换算，参与视线裁剪。卡片不透明、写深度，
+  // 后面的方块、线条和球都被它挡住，前面的照常画在它上面。只画正面。
   public createCardMaterial(map: THREE.Texture): THREE.ShaderMaterial {
     const material = this.shader(
       'varying vec2 card_uv;\nvoid main() {\n  card_uv = uv;\n  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n}',
       'uniform sampler2D map;\nvarying vec2 card_uv;\nvoid main() {\n  gl_FragColor = vec4(texture2D(map, card_uv).rgb, 1.0);\n}',
       { map: { value: map } });
     material.side = THREE.FrontSide;
-    MonoRenderer.setCardOpaque(material, false);
     return material;
-  }
-
-  public static setCardOpaque(material: THREE.ShaderMaterial, opaque: boolean): void {
-    material.transparent = true;
-    material.blending = opaque ? THREE.NoBlending : THREE.AdditiveBlending;
-    material.depthWrite = opaque;
   }
 
   public createFlagMaterial(): THREE.ShaderMaterial {

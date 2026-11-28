@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Segment } from './blocks';
 import type { VisualBuilder } from './objects';
-import { MonoRenderer } from './renderer';
 import type { PageRoom } from '../world';
 import { cardHeight, cardWidth } from '../world';
 import { entriesFor, type CollectionKind } from '../content';
@@ -52,9 +51,6 @@ export class PageCard {
     this.group.visible = this.progress > 0;
     this.group.scale.y = Math.max(0.001, eased);
   }
-
-  // 镜头正对卡片、快要铺满画面时，卡片变得不透明，后面的球和门不再透过来。
-  public setOpaque(opaque: boolean): void { MonoRenderer.setCardOpaque(this.material, opaque); }
 
   public dispose(): void { this.texture.dispose(); }
 }

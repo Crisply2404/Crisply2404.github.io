@@ -725,13 +725,12 @@ export class GameScene {
     this.camera.up.copy(up);
     if (this.arriving) {
       // 镜头从斜上方放平，转到正对卡片，卡片放大到铺满画面，然后换成真正的页面。
-      const { page, card, face } = this.arriving;
+      const { page, face } = this.arriving;
       this.arriving.elapsed += delta;
       const amount = THREE.MathUtils.smootherstep(this.arriving.elapsed / arriveSeconds, 0, 1);
       center.lerp(page.card.clone().setY(page.card.y + cardHeight / 2), amount);
-      // 镜头最后停在卡片前 24 处，比球和门都近，球和门框不会挡在卡片前面；快铺满时卡片变得不透明。
+      // 镜头最后停在卡片前 24 处，比球和门都近，球和门框不会挡在卡片前面。
       eye.lerp(face.clone().multiplyScalar(24), amount);
-      card.setOpaque(amount > 0.85);
       const fit = Math.min((this.camera.right - this.camera.left) / cardWidth, (this.camera.top - this.camera.bottom) / cardHeight);
       this.camera.zoom = THREE.MathUtils.lerp(this.arriving.zoom, fit, amount);
       this.camera.updateProjectionMatrix();

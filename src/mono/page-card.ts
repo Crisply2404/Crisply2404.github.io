@@ -142,26 +142,64 @@ function chuanZi(): HTMLCanvasElement {
   return element;
 }
 
-// Hockey：浅灰的桌面，圆角的场地线、中线、中圈和两边的球门，两只球拍和一枚球；HOCKEY 用粗黑体压在中间。
+// Hockey：纸色的桌面，黑色的边墙被球撞得往外鼓了一下；中线、中圈、球门和两个大比分都淡淡的。
+// HOCKEY 写在桌面上方，O 是一枚转着的冰球（圆圈加十字）。下面是一局进行中的样子：
+// 左边是玩家的球拍（圆圈套小圆圈），右边是电脑的球拍（圆圈加实心点），冰球刚从下面的墙弹回来，留下一道淡淡的轨迹和 v = 86。
 function hockey(): HTMLCanvasElement {
   const { element, context } = canvas();
-  context.fillStyle = '#ecebe7'; context.fillRect(0, 0, width, height);
-  context.strokeStyle = '#bdbcb7'; context.lineWidth = 8;
-  context.beginPath(); context.roundRect(64, 104, 896, 560, 36); context.stroke();
-  context.beginPath(); context.moveTo(512, 104); context.lineTo(512, 664); context.stroke();
-  context.beginPath(); context.arc(512, 384, 92, 0, Math.PI * 2); context.stroke();
-  context.beginPath(); context.arc(64, 384, 120, -Math.PI / 2, Math.PI / 2); context.stroke();
-  context.beginPath(); context.arc(960, 384, 120, Math.PI / 2, Math.PI * 1.5); context.stroke();
-  context.fillStyle = 'rgba(0,0,0,0.05)'; context.font = `800 300px ${family("'Helvetica Neue', 'Arial Black'")}`;
-  context.textAlign = 'center'; context.fillText('0', 300, 500); context.fillText('0', 724, 500);
-  context.fillStyle = '#232321'; context.font = `800 168px ${family("'Helvetica Neue', 'Arial Black'")}`; spaced(context, 20);
-  context.fillText('HOCKEY', width / 2 + 10, 330); context.textAlign = 'left'; spaced(context, 0);
-  context.strokeStyle = '#8f8e8a'; context.lineWidth = 8;
-  for (const [x, y] of [[230, 520], [800, 470]]) {
-    context.beginPath(); context.arc(x, y, 46, 0, Math.PI * 2); context.stroke();
-    context.beginPath(); context.arc(x, y, 18, 0, Math.PI * 2); context.stroke();
-  }
-  context.fillStyle = '#232321'; context.beginPath(); context.arc(390, 470, 24, 0, Math.PI * 2); context.fill();
+  const ink = (alpha: number): string => `rgba(34,34,32,${alpha})`;
+  const sans = `'Helvetica Neue', Arial, ${family('')}`;
+  context.fillStyle = '#eceae4'; context.fillRect(0, 0, width, height);
+  const left = 64, right = 960, top = 84, bottom = 700, middle = (top + bottom) / 2;
+  // 淡淡的比分、中线、中圈和两边的球门。
+  context.fillStyle = ink(0.07); context.font = `700 330px ${sans}`; context.textAlign = 'center'; context.textBaseline = 'middle';
+  context.fillText('2', 290, middle + 50); context.fillText('1', 734, middle + 50);
+  context.textBaseline = 'alphabetic';
+  context.strokeStyle = ink(0.12); context.lineWidth = 6;
+  context.beginPath(); context.moveTo(width / 2, top); context.lineTo(width / 2, bottom); context.stroke();
+  context.beginPath(); context.arc(width / 2, middle + 50, 84, 0, Math.PI * 2); context.stroke();
+  context.beginPath(); context.arc(left, middle + 50, 118, -Math.PI / 2, Math.PI / 2); context.stroke();
+  context.beginPath(); context.arc(right, middle + 50, 118, Math.PI / 2, Math.PI * 1.5); context.stroke();
+  context.strokeStyle = ink(0.2);
+  context.strokeRect(left - 26, middle - 50, 26, 200); context.strokeRect(right, middle - 50, 26, 200);
+  // 黑色的边墙，下面那段在冰球撞到的地方往外鼓。
+  context.strokeStyle = ink(1); context.lineWidth = 10; context.lineJoin = 'round';
+  context.beginPath();
+  context.moveTo(left, top); context.lineTo(right, top); context.lineTo(right, bottom);
+  context.quadraticCurveTo(470, bottom + 26, left, bottom); context.closePath(); context.stroke();
+  // HOCKEY：H、冰球 O、CKEY，字间距和 Hockey 的标题一样是 0.06em。
+  const size = 150, baseline = 262, puck = size * 0.8;
+  context.font = `900 ${size}px ${sans}`; spaced(context, size * 0.06); context.textAlign = 'left'; context.fillStyle = ink(1);
+  const head = context.measureText('H').width, tail = context.measureText('CKEY').width;
+  const start = (width - (head + size * 0.01 + puck + size * 0.07 + tail)) / 2;
+  context.fillText('H', start, baseline);
+  const puckX = start + head + size * 0.01 + puck / 2, puckY = baseline - size * 0.36;
+  const drawPuck = (x: number, y: number, radius: number, angle: number, line: number): void => {
+    context.save(); context.translate(x, y); context.rotate(angle);
+    context.strokeStyle = ink(1); context.lineWidth = line; context.lineCap = 'round';
+    context.beginPath(); context.arc(0, 0, radius - line / 2, 0, Math.PI * 2); context.stroke();
+    const arm = radius * 0.625;
+    context.beginPath(); context.moveTo(0, -arm); context.lineTo(0, arm); context.moveTo(-arm, 0); context.lineTo(arm, 0); context.stroke();
+    context.restore();
+  };
+  drawPuck(puckX, puckY, puck / 2, 0.6, puck * 5 / 48);
+  context.fillText('CKEY', puckX + puck / 2 + size * 0.07, baseline);
+  spaced(context, 0);
+  // 冰球的轨迹：从玩家的球拍出发，撞到下面的墙弹回来。
+  const puckAt: [number, number] = [640, 556];
+  context.strokeStyle = ink(0.16); context.lineWidth = 4;
+  context.beginPath(); context.moveTo(250, 470); context.lineTo(470, 706); context.lineTo(...puckAt); context.stroke();
+  // 两只球拍。
+  context.lineWidth = 9; context.strokeStyle = ink(1);
+  context.beginPath(); context.arc(228, 452, 46, 0, Math.PI * 2); context.stroke();
+  context.beginPath(); context.arc(228, 452, 16, 0, Math.PI * 2); context.stroke();
+  context.beginPath(); context.arc(828, 430, 46, 0, Math.PI * 2); context.stroke();
+  context.fillStyle = ink(1); context.beginPath(); context.arc(828, 430, 15, 0, Math.PI * 2); context.fill();
+  drawPuck(...puckAt, 30, 0.25, 7);
+  // v = 86：斜体的 v 和正体的数字，用 Hockey 里的衬线字。
+  context.fillStyle = ink(0.5);
+  context.font = `italic 700 50px 'Times New Roman', serif`; context.textAlign = 'right'; context.fillText('v', 694, 650);
+  context.font = `700 50px 'Times New Roman', serif`; context.textAlign = 'left'; context.fillText('= 86', 702, 650);
   return element;
 }
 

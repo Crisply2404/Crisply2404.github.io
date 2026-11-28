@@ -59,11 +59,11 @@ _Avoid_: shadow, ground marker
 One side of a Door: the outdoors (Corridor and Tower zone), the Well room, the Co-op zone, or the Page sheet behind a site Door. The ball's Room is drawn in full; a Room behind an open Door is drawn only within the Line of sight.
 
 **Line of sight**:
-The part of the Room behind an open Door that the ball can see: beyond the Door's threshold and between the two sight lines from the ball through the edges of the opening, each at most 60° from the Door's facing. All three edges are taken on screen, so nothing seen through the Door crosses the threshold or the Sight guides in the picture. It starts as a narrow strip straight ahead, widens as the ball approaches, is half of each Room in the doorway, and narrows again behind the ball after it passes. A ball beside the opening that has crossed the Door's plane sees nothing through it. Nothing outside it is drawn.
+The part of the Room behind an open Door that the ball can see: beyond the Door's threshold and between the two sight lines from the ball through the edges of the opening, which open up continuously to lie along the wall as the ball reaches the Door's plane. All three edges are taken on screen, so nothing seen through the Door crosses the threshold or the Sight guides in the picture. It starts as a narrow strip straight ahead, widens as the ball approaches, is half of each Room in the doorway, and narrows again behind the ball after it passes. A ball beside the opening that has crossed the Door's plane sees nothing through it. Nothing outside it is drawn.
 _Avoid_: transition, fade, wipe
 
 **Sight guide**:
-The two dashed lines on the floor that continue a Line of sight's edges from the Door's posts into the other Room, showing where the visible part ends.
+The two dashed lines on the floor that continue a Line of sight's edges from the Door's posts into the other Room, showing where the visible part ends. In the doorway they lie along the threshold.
 
 **Page sheet**:
 The Room behind a site Door: a sheet lying on the ground that shows the page, with its title and one line per article, or the Door's symbol enlarged. Once the ball has walked deep enough onto it, the view turns to face the sheet and the real page replaces it.

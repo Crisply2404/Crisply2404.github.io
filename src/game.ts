@@ -42,10 +42,10 @@ interface DoorView { door: DoorState; other: string; offset: THREE.Vector3; plan
   sights: { post: THREE.Vector3; direction: THREE.Vector3 }[]; threshold: THREE.Plane }
 // 井里下落时画面变白再变回来的高度区间：在最白的时候换成花园的画面。
 const whiteStart = -200, whiteFull = -700, whiteEnd = gardenArrival.y + 140;
-// 门从球离它 130 时开始打开，离它 50 时完全打开，每一步最多开合 openStep；球要在门前、离门洞正前方不超过 sightLimit 的范围里。
+// 门从球离它 130 时开始打开，离它 50 时完全打开，每一步最多开合 openStep；球要在门前、和门的朝向夹角不超过 openLimit 的范围里。
 // 走进页面房间这么深以后镜头转向那张纸。
 const openFrom = 130, openSpan = 80, openStep = 0.06, arriveDepth = 150, arriveSeconds = 0.9;
-const sightLimit = THREE.MathUtils.degToRad(60);
+const openLimit = THREE.MathUtils.degToRad(60);
 const up = new THREE.Vector3(0, 1, 0);
 
 export class GameScene {
@@ -488,8 +488,8 @@ export class GameScene {
         // ahead 是球在门的哪一侧、离门多远（在自己这一侧为正），aside 是球离门洞中线多远。
         const ahead = offset.dot(portal.normal) * (front ? 1 : -1), aside = Math.abs(offset.dot(door.tangent));
         // 门只为站在门洞前方的球打开：门前的房间里要在门的正面，门后的房间里要在门的背面，
-        // 并且从门洞看过去，球和门的朝向的夹角不超过 sightLimit。从门旁边经过时门不开。
-        if (ahead > -2 && Math.abs(offset.y) < 90 && aside <= 29 + Math.max(0, ahead) * Math.tan(sightLimit)) {
+        // 并且从门洞看过去，球和门的朝向的夹角不超过 openLimit。从门旁边经过时门不开。
+        if (ahead > -2 && Math.abs(offset.y) < 90 && aside <= 29 + Math.max(0, ahead) * Math.tan(openLimit)) {
           target = THREE.MathUtils.clamp((openFrom - Math.hypot(offset.x, offset.z)) / openSpan, 0, 1);
         }
       }
@@ -574,7 +574,7 @@ export class GameScene {
 
   // 球透过开着的门能看到的那一片：门洞以外，并且夹在从门框两侧沿视线伸出去的两条线之间。门开到多大，门洞就按多大算。
   // 三条边都按画面来分：每条边所在的平面包含镜头的视线方向，所以门后的东西在画面上不会越过地上的门槛和两条虚线。
-  // 视线和门的朝向的夹角最多 sightLimit。球站在门洞里时，门后的半边全部看得见；球在门洞两旁越过了门所在的平面时，什么都看不见。
+  // 球站在门洞里时，门后的半边全部看得见；球在门洞两旁越过了门所在的平面时，什么都看不见。
   private doorView(): DoorView | undefined {
     const door = this.doors.filter((candidate) => candidate.open > 0.02
       && (candidate.portal.front === this.room || candidate.portal.back === this.room)).sort((a, b) => b.open - a.open)[0];
@@ -596,19 +596,14 @@ export class GameScene {
     };
     const planes = [screenPlane(floor(center), door.tangent, floor(center).addScaledVector(toward, 40))];
     const sights: { post: THREE.Vector3; direction: THREE.Vector3 }[] = [];
-    if (ahead > 2) {
-      const posts = [-1, 1].map((side) => center.clone().addScaledVector(door.tangent, side * 29 * door.open));
-      posts.forEach((post, index) => {
-        const direction = post.clone().sub(eye).setY(0).normalize();
-        const along = direction.dot(toward);
-        if (along < Math.cos(sightLimit)) {
-          const lateral = direction.clone().addScaledVector(toward, -along).normalize();
-          direction.copy(toward).multiplyScalar(Math.cos(sightLimit)).addScaledVector(lateral, Math.sin(sightLimit));
-        }
-        planes.push(screenPlane(floor(post), direction, floor(posts[1 - index])));
-        sights.push({ post, direction });
-      });
-    }
+    const posts = [-1, 1].map((side) => center.clone().addScaledVector(door.tangent, side * 29 * door.open));
+    posts.forEach((post, index) => {
+      // 球在门前时，视线从球心经过门框，越靠近门越贴近墙；球到了门洞里，两条视线贴着墙，就是门槛本身，
+      // 门后的半边全部看得见。两种情况在门所在的平面上接得上，过门的一路上视野连续地张开、再收拢。
+      const direction = ahead > 2 ? post.clone().sub(eye).setY(0).normalize() : door.tangent.clone().multiplyScalar(index ? 1 : -1);
+      if (ahead > 2) planes.push(screenPlane(floor(post), direction, floor(posts[1 - index])));
+      sights.push({ post, direction });
+    });
     while (planes.length < 3) planes.push(new THREE.Plane(up, 1e9));
     const offset = front ? portal.position.clone().sub(portal.twin) : portal.twin.clone().sub(portal.position);
     const threshold = new THREE.Plane().setFromNormalAndCoplanarPoint(toward, center);

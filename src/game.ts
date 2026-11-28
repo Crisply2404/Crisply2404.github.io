@@ -37,12 +37,15 @@ interface DoorState {
   tangent: THREE.Vector3; facing: number; open: number; swing: number; solid: Colliders | undefined;
 }
 // 透过一扇开着的门看到另一个房间：planes 围出视线能到的楔形，offset 是把那个房间画到门后所用的平移。
+// threshold 是门所在的平面，门后一侧为正。
 interface DoorView { door: DoorState; other: string; offset: THREE.Vector3; planes: THREE.Plane[];
-  sights: { post: THREE.Vector3; direction: THREE.Vector3 }[] }
+  sights: { post: THREE.Vector3; direction: THREE.Vector3 }[]; threshold: THREE.Plane }
 // 井里下落时画面变白再变回来的高度区间：在最白的时候换成花园的画面。
 const whiteStart = -200, whiteFull = -700, whiteEnd = gardenArrival.y + 140;
-// 门从球离它 130 时开始打开，离它 50 时完全打开；走进页面房间这么深以后镜头转向那张纸。
-const openFrom = 130, openSpan = 80, arriveDepth = 150, arriveSeconds = 0.9;
+// 门从球离它 130 时开始打开，离它 50 时完全打开，每一步最多开合 openStep；球要在门前、离门洞正前方不超过 sightLimit 的范围里。
+// 走进页面房间这么深以后镜头转向那张纸。
+const openFrom = 130, openSpan = 80, openStep = 0.06, arriveDepth = 150, arriveSeconds = 0.9;
+const sightLimit = THREE.MathUtils.degToRad(60);
 const up = new THREE.Vector3(0, 1, 0);
 
 export class GameScene {
@@ -479,15 +482,19 @@ export class GameScene {
     for (const door of this.doors) {
       const { portal } = door;
       const front = this.room === portal.front;
-      let open = 0;
+      let target = 0;
       if ((front || this.room === portal.back) && !(portal.kind === 'key' && !hasKey())) {
         const offset = this.player.pos.clone().sub(front ? portal.position : portal.twin);
-        const depth = offset.dot(portal.normal);
-        // 门只为站在自己这一侧的球打开：门前的房间里要在门的正面，门后的房间里要在门的背面。
-        if ((front ? depth > -2 : depth < 2) && Math.abs(offset.y) < 90) {
-          open = THREE.MathUtils.clamp((openFrom - Math.hypot(offset.x, offset.z)) / openSpan, 0, 1);
+        // ahead 是球在门的哪一侧、离门多远（在自己这一侧为正），aside 是球离门洞中线多远。
+        const ahead = offset.dot(portal.normal) * (front ? 1 : -1), aside = Math.abs(offset.dot(door.tangent));
+        // 门只为站在门洞前方的球打开：门前的房间里要在门的正面，门后的房间里要在门的背面，
+        // 并且从门洞看过去，球和门的朝向的夹角不超过 sightLimit。从门旁边经过时门不开。
+        if (ahead > -2 && Math.abs(offset.y) < 90 && aside <= 29 + Math.max(0, ahead) * Math.tan(sightLimit)) {
+          target = THREE.MathUtils.clamp((openFrom - Math.hypot(offset.x, offset.z)) / openSpan, 0, 1);
         }
       }
+      // 门扇每一步最多转动 openStep，离开门洞前方以后慢慢关上，不会一下子合上。
+      const open = door.open + THREE.MathUtils.clamp(target - door.open, -openStep, openStep);
       // 门扇朝背离球的一侧转开，开着的过程中保持这个方向。
       if (open > 0 && door.open === 0) door.swing = (front ? 1 : -1) * door.facing;
       door.open = open;
@@ -566,8 +573,9 @@ export class GameScene {
     this.player.place(this.summitRun.finished ? summit : this.respawn); this.resetInput();
   }
 
-  // 球透过开着的门能看到的那一片：门所在的平面以外，并且夹在从球心穿过门洞两侧的两条视线之间。
-  // 门开到多大，门洞就按多大算；球站在门框里时，门后的半边全部看得见。
+  // 球透过开着的门能看到的那一片：门洞以外，并且夹在从门框两侧沿视线伸出去的两条线之间。门开到多大，门洞就按多大算。
+  // 三条边都按画面来分：每条边所在的平面包含镜头的视线方向，所以门后的东西在画面上不会越过地上的门槛和两条虚线。
+  // 视线和门的朝向的夹角最多 sightLimit。球站在门洞里时，门后的半边全部看得见；球在门洞两旁越过了门所在的平面时，什么都看不见。
   private doorView(): DoorView | undefined {
     const door = this.doors.filter((candidate) => candidate.open > 0.02
       && (candidate.portal.front === this.room || candidate.portal.back === this.room)).sort((a, b) => b.open - a.open)[0];
@@ -576,22 +584,36 @@ export class GameScene {
     const front = this.room === portal.front;
     const center = front ? portal.position : portal.twin;
     const toward = portal.normal.clone().multiplyScalar(front ? -1 : 1);
-    const planes = [new THREE.Plane().setFromNormalAndCoplanarPoint(toward, center)];
     const eye = this.player.pos.clone().setY(center.y);
+    const relative = eye.clone().sub(center);
+    const ahead = -relative.dot(toward);
+    if (ahead <= 2 && Math.abs(relative.dot(door.tangent)) > 29) return undefined;
+    const look = this.camera.getWorldDirection(new THREE.Vector3());
+    const floor = (point: THREE.Vector3): THREE.Vector3 => point.clone().setY(center.y - playerRadius);
+    // 地面上经过 point、沿水平方向 along 的一条线，和镜头的视线方向张成的平面；inside 所在的一侧为正。
+    const screenPlane = (point: THREE.Vector3, along: THREE.Vector3, inside: THREE.Vector3): THREE.Plane => {
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(along.clone().cross(look).normalize(), point);
+      return plane.distanceToPoint(inside) < 0 ? plane.negate() : plane;
+    };
+    const planes = [screenPlane(floor(center), door.tangent, floor(center).addScaledVector(toward, 40))];
     const sights: { post: THREE.Vector3; direction: THREE.Vector3 }[] = [];
-    if (eye.clone().sub(center).dot(toward) < -2) {
+    if (ahead > 2) {
       const posts = [-1, 1].map((side) => center.clone().addScaledVector(door.tangent, side * 29 * door.open));
       posts.forEach((post, index) => {
-        const sight = post.clone().sub(eye);
-        const normal = new THREE.Vector3(sight.z, 0, -sight.x).normalize();
-        if (normal.dot(posts[1 - index].clone().sub(eye)) < 0) normal.negate();
-        planes.push(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, eye));
-        sights.push({ post, direction: sight.setY(0).normalize() });
+        const direction = post.clone().sub(eye).setY(0).normalize();
+        const along = direction.dot(toward);
+        if (along < Math.cos(sightLimit)) {
+          const lateral = direction.clone().addScaledVector(toward, -along).normalize();
+          direction.copy(toward).multiplyScalar(Math.cos(sightLimit)).addScaledVector(lateral, Math.sin(sightLimit));
+        }
+        planes.push(screenPlane(floor(post), direction, floor(posts[1 - index])));
+        sights.push({ post, direction });
       });
     }
     while (planes.length < 3) planes.push(new THREE.Plane(up, 1e9));
     const offset = front ? portal.position.clone().sub(portal.twin) : portal.twin.clone().sub(portal.position);
-    return { door, other: front ? portal.back : portal.front, offset, planes, sights };
+    const threshold = new THREE.Plane().setFromNormalAndCoplanarPoint(toward, center);
+    return { door, other: front ? portal.back : portal.front, offset, planes, sights, threshold };
   }
 
   // 视线的两条边：从门框两侧沿视线伸进门后的虚线，告诉人看得见的部分到哪里为止。
@@ -655,13 +677,18 @@ export class GameScene {
     for (const door of this.doors) if (door.portal.kind === 'key') {
       for (const leaf of door.leaves) leaf.getObjectByName('DoorSymbol')!.position.x = 29 + Math.sin(this.lockedShake * 60) * 2.2 * this.lockedShake / 0.45;
     }
-    // 访客的球放进它所在的房间，和那个房间一起画、一起被视线裁剪。
+    this.view = this.gardenActive ? undefined : this.doorView();
+    // 访客的球放进它所在的房间，和那个房间一起画、一起被视线裁剪。和自己在同一个房间、站在门前这一侧的访客，
+    // 在门后景象的前面，和自己的球一样不裁剪。
+    const freeAvatars: THREE.Object3D[] = [];
     for (const remote of this.remoteAvatars.values()) {
-      const group = this.roomGroup(roomAt(remote.object.position));
-      if (remote.object.parent !== group) group.add(remote.object);
+      const room = roomAt(remote.object.position);
+      const free = this.view !== undefined && room === this.room && this.view.threshold.distanceToPoint(remote.object.position) < 0;
+      const parent = free ? this.scene : this.roomGroup(room);
+      if (remote.object.parent !== parent) parent.add(remote.object);
+      if (free) freeAvatars.push(remote.object);
     }
     // 开着的门由自己这一侧的那一份画出来，不受裁剪；另一个房间里的那一份和它重合，不画。
-    this.view = this.gardenActive ? undefined : this.doorView();
     for (const group of this.rooms.values()) group.position.set(0, 0, 0);
     if (this.view) this.roomGroup(this.view.other).position.copy(this.view.offset);
     for (const door of this.doors) {
@@ -711,7 +738,8 @@ export class GameScene {
     } else {
       const here = this.roomGroup(this.room);
       this.updateSightGuides();
-      const free = [this.localAvatar, this.ripple, ...this.sightGuides, ...this.doors.flatMap((door) => door.gates.filter((gate) => gate.parent === this.scene))];
+      const free = [this.localAvatar, this.ripple, ...this.sightGuides, ...freeAvatars,
+        ...this.doors.flatMap((door) => door.gates.filter((gate) => gate.parent === this.scene))];
       const passes: RenderPass[] = this.view ? [
         { objects: [here], mode: 2, planes: this.view.planes },
         { objects: [this.roomGroup(this.view.other)], mode: 1, planes: this.view.planes },

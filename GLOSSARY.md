@@ -35,7 +35,7 @@ A straight, extendable passage whose configured doors are the site's entrances.
 _Avoid_: map, hub
 
 **Door**:
-An opening in the wall between two Rooms, standing in both of them. Its leaf (panel and symbol) swings open on one post as the ball comes near on the proper side and is solid while shut. A site Door also names a site area with a side, position, path and visual treatment; behind it lies a Page sheet.
+An opening in the wall between two Rooms, standing in both of them. Its leaf (panel and symbol) swings open on one post as the ball comes near in front of the opening on the proper side, closes gradually once the ball leaves that front area, and is solid while shut. Passing beside a Door does not open it. A site Door also names a site area with a side, position, path and visual treatment; behind it lies a Page sheet.
 _Avoid_: link card, portal, teleporter
 
 **Door graphic**:
@@ -59,7 +59,7 @@ _Avoid_: shadow, ground marker
 One side of a Door: the outdoors (Corridor and Tower zone), the Well room, the Co-op zone, or the Page sheet behind a site Door. The ball's Room is drawn in full; a Room behind an open Door is drawn only within the Line of sight.
 
 **Line of sight**:
-The part of the Room behind an open Door that the ball can see: beyond the Door's plane and between the two sight lines from the ball through the edges of the opening. It starts as a narrow strip straight ahead, widens as the ball approaches, is half of each Room in the doorway, and narrows again behind the ball after it passes. Nothing outside it is drawn.
+The part of the Room behind an open Door that the ball can see: beyond the Door's threshold and between the two sight lines from the ball through the edges of the opening, each at most 60° from the Door's facing. All three edges are taken on screen, so nothing seen through the Door crosses the threshold or the Sight guides in the picture. It starts as a narrow strip straight ahead, widens as the ball approaches, is half of each Room in the doorway, and narrows again behind the ball after it passes. A ball beside the opening that has crossed the Door's plane sees nothing through it. Nothing outside it is drawn.
 _Avoid_: transition, fade, wipe
 
 **Sight guide**:

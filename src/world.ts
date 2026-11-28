@@ -115,6 +115,13 @@ export const gardenSeat: readonly BlockData[] = [...slab(56, 56, gardenLevel + 1
 export const gardenArrival = new THREE.Vector3(wellCenter.x, gardenLevel * 40 + 40.02, wellCenter.z);
 export const gardenBounds = new THREE.Box3(
   new THREE.Vector3(56 * 40 - 20, gardenLevel * 40 + 20, -5 * 40 - 20), new THREE.Vector3(65 * 40 + 20, gardenLevel * 40 + 240, 4 * 40 + 20));
+// 花园里放秘密的三样东西，在地面高度：坐台上两只垫子中间的一封信，东墙边小木架上的留言本，花盆旁边装回忆的木盒子。
+// 球滚到它们旁边，就打开对应的那一页。
+export const gardenObjects = {
+  letter: new THREE.Vector3(56 * 40, gardenLevel * 40 + 60, -40),
+  guestbook: new THREE.Vector3(64.5 * 40, gardenLevel * 40 + 20, 110),
+  memories: new THREE.Vector3(57.4 * 40, gardenLevel * 40 + 20, -190),
+} as const;
 
 // 走廊两旁的碎块：像走廊是从一大块东西上切下来的，剩下的碎块还飘在旁边。位置每周重新排一次，按周数算，同一周所有人看到的一样。
 // 碎块只放在每扇门正对面的那一侧附近，门后的视线不往那里伸。远离镜头那一侧（-x）的碎块比走廊高两层以上，跳不上去；

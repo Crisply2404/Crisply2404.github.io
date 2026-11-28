@@ -59,3 +59,16 @@ The deployed lobby is `wss://crisply2404-presence.tcoinsm.workers.dev/lobby`. It
 
 After publishing, run the relay check with `PRESENCE_URL` and `SITE_ORIGIN=https://crisply2404.github.io`, and the browser check with `SITE_URL=https://crisply2404.github.io` and `PRESENCE_HEALTH_URL` pointing to the Worker's `/health` endpoint. Local validation uses the actual Workers runtime, HTTP endpoints, WebSocket clients, and two browser contexts.
 
+### Secret garden content
+
+The letter, the memories and the guestbook in the secret garden live only in the Durable Object's storage; they are never committed or bundled. The Worker releases them only to connections it watched walk through the key door, stand in the well room, fall and land in the garden (see ADR 0007). To publish or change the content:
+
+```sh
+cd presence
+npm exec wrangler -- secret put GARDEN_ADMIN_TOKEN
+npm run deploy
+GARDEN_ADMIN_TOKEN=... npm run garden:upload -- /path/outside/the/repo/garden.json
+```
+
+`garden.json` is `{ "letter": "…", "memories": [{ "title": "…", "text": "…", "image": "https://…" }] }`; blank lines split the letter into paragraphs and `image` is optional. Keep the file outside this repository. Running the upload again replaces the letter and memories and keeps the guestbook. Local tests read a throwaway token from the ignored `presence/.dev.vars` (`GARDEN_ADMIN_TOKEN=…`) and run `tests/garden-check.mjs` against `npm start`.
+

@@ -1,4 +1,4 @@
-import type { AvatarState, PresenceMessage } from './types';
+import type { AvatarState, GardenEvent, PresenceMessage } from './types';
 import { speechDuration, speechSendInterval, type SpeechMessage } from './presence-rules';
 
 export type PresenceListener = (avatars: Map<string, AvatarState>) => void;
@@ -15,6 +15,9 @@ export class PresenceClient {
   private lastSentAt = 0;
   private lastSpeechAt = Number.NEGATIVE_INFINITY;
   private readonly avatars = new Map<string, AvatarState>();
+  // 服务器认得的消息种类，来自快照；旧服务器没有花园，就不发花园的消息。
+  private features = new Set<string>();
+  public onGarden: (event: GardenEvent) => void = () => undefined;
 
   public constructor(url: string | undefined, listener: PresenceListener,
     private readonly onSpeech: (message: SpeechMessage) => void = () => undefined) {
@@ -55,6 +58,20 @@ export class PresenceClient {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: 'speech', text: trimmed }));
   }
 
+  // 能不能向服务器要花园里的东西：连上了，并且服务器认得花园的消息。
+  public get gardenReady(): boolean { return this.socket?.readyState === WebSocket.OPEN && this.features.has('garden'); }
+
+  public openGarden(): boolean {
+    if (!this.gardenReady) return false;
+    this.socket!.send(JSON.stringify({ type: 'garden-open' }));
+    return true;
+  }
+
+  public writeGuestbook(text: string): void {
+    const trimmed = text.trim();
+    if (trimmed && this.gardenReady) this.socket!.send(JSON.stringify({ type: 'guestbook', text: trimmed }));
+  }
+
   public destroy(): void {
     this.destroyed = true;
     if (this.reconnectTimer !== undefined) {
@@ -91,7 +108,14 @@ export class PresenceClient {
       this.onSpeech({ id: message.id, text: message.text, expiresAt: Date.now() + message.durationMs });
       return;
     }
+    if (message.type === 'garden' && message.content && message.guestbook) {
+      this.onGarden({ kind: 'open', content: message.content, guestbook: message.guestbook });
+      return;
+    }
+    if (message.type === 'garden-closed') { this.onGarden({ kind: 'closed' }); return; }
+    if (message.type === 'guestbook-entry' && message.entry) { this.onGarden({ kind: 'entry', entry: message.entry }); return; }
     if (message.type === 'snapshot' && message.avatars) {
+      this.features = new Set(message.features ?? []);
       this.avatars.clear();
       for (const avatar of message.avatars) {
         if (avatar.id !== this.id) {

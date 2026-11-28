@@ -6,9 +6,32 @@ import { buildEdges, type BlockData } from '../src/mono/blocks';
 import { CONFIG, movementDirection } from '../src/mono/config';
 import { SafetyNavigationGraph, navigationForce } from '../src/mono/navigation';
 import { corridorBlocks, spawn, doors, doorPosition } from '../src/sceneConfig';
+import { gardenArrival, gardenBounds, lockedDoor, portals, wellCenter } from '../src/world';
+import { gardenProgress, gardenRoute } from '../src/presence-rules';
 
 await physicsReady;
 const zero = new THREE.Vector3();
+
+// 联机服务器判断“走进了花园”用的三处坐标，要和世界里的钥匙门、井房、花园一致。
+test('花园路线的坐标和世界一致', () => {
+  assert.equal(gardenRoute.keyDoor.x, lockedDoor.x); assert.equal(gardenRoute.keyDoor.z, lockedDoor.z);
+  assert.equal(gardenRoute.standingY, spawn.y);
+  const well = portals.find((portal) => portal.id === 'key')!.twin;
+  for (const point of [well, wellCenter]) {
+    assert.ok(point.x >= gardenRoute.well.minX && point.x <= gardenRoute.well.maxX && point.z >= gardenRoute.well.minZ && point.z <= gardenRoute.well.maxZ);
+  }
+  assert.ok(Math.abs(gardenArrival.y - gardenRoute.garden.floorY) < 0.01);
+  assert.ok(gardenBounds.min.x >= gardenRoute.garden.minX && gardenBounds.max.x <= gardenRoute.garden.maxX);
+  assert.ok(gardenBounds.min.z >= gardenRoute.garden.minZ && gardenBounds.max.z <= gardenRoute.garden.maxZ);
+  // 直接出现在花园里的球不算；按顺序走过、看得到往下掉的才算。
+  assert.equal(gardenProgress(0, 0, undefined, gardenArrival.x, gardenArrival.y, gardenArrival.z).stage, 0);
+  let step = gardenProgress(0, 0, undefined, lockedDoor.x, lockedDoor.y, lockedDoor.z + 20);
+  step = gardenProgress(step.stage, step.fall, lockedDoor.y, well.x, well.y, well.z);
+  let y = well.y;
+  for (let index = 0; index < 6; index += 1) { step = gardenProgress(step.stage, step.fall, y, wellCenter.x, y - 200, wellCenter.z); y -= 200; }
+  step = gardenProgress(step.stage, step.fall, y, gardenArrival.x, gardenArrival.y, gardenArrival.z);
+  assert.equal(step.stage, 3);
+});
 
 test('方块邻接关系隐藏内部接缝，保留共用棱', () => {
   const single: BlockData = { gx: 0, gy: 0, gz: 0, type: 'standard' };

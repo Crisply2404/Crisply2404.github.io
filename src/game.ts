@@ -24,6 +24,7 @@ import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenLevel, garden
 import { doorTitleSegments } from './mono/door-title';
 import pairSymbol from './mono/icons/pair-symbol.svg?raw';
 import { Garden } from './garden';
+import { GardenSecrets } from './garden-secrets';
 import { hasKey, showKeyInHeader } from './key';
 import { SummitKey } from './summit';
 import type { CheckpointMarker } from './mono/objects';
@@ -88,6 +89,7 @@ export class GameScene {
   private lockedShake = 0;
   // 花园的画面只在球进了井房以后才建：大多数访客到不了那里，建它要几十毫秒。
   private garden: Garden | undefined;
+  private gardenSecrets!: GardenSecrets;
   private gardenActive = false;
   // 上一次画出来的画面所依据的状态；画面里没有东西变化时不重画。
   private renderedState = '';
@@ -139,6 +141,7 @@ export class GameScene {
     this.speech = new SpeechBubbles(root, (text) => this.presence.speak(text), () => this.resetInput());
     this.presence = new PresenceClient(import.meta.env.VITE_PRESENCE_WS_URL as string | undefined,
       (avatars) => this.receiveAvatars(avatars), (message) => this.speech.show(message));
+    this.gardenSecrets = new GardenSecrets(root, this.presence);
     this.mobile = new MobileControls(root, (action, pressed) => {
       if (this.routePending || this.speech.editing) return;
       if (action === 'rotateLeft' && pressed) this.targetCameraAngle += Math.PI / 2;
@@ -155,7 +158,7 @@ export class GameScene {
   public destroy(): void {
     this.destroyed = true; this.listenerAbort.abort(); this.presence.destroy(); window.cancelAnimationFrame(this.animationFrame);
     this.mobile.dispose(); this.canvasNavigation.dispose(); this.controlPreview.dispose(); this.controlTutorial.dispose(); this.physics.dispose();
-    this.speech.destroy(); this.garden?.dispose();
+    this.speech.destroy(); this.garden?.dispose(); this.gardenSecrets.dispose();
     const geometries = new Set<THREE.BufferGeometry>();
     for (const root of [this.scene, this.gardenGround, ...this.rooms.values(), ...this.doors.flatMap((door) => door.gates)]) {
       root.traverse((object) => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); });
@@ -792,6 +795,7 @@ export class GameScene {
       ] : [{ objects: [here, ...free], mode: 0 }];
       this.rendering.render(this.scene, this.camera, passes);
     }
+    this.gardenSecrets.update(position, this.gardenActive, this.player.grounded);
     this.controlPreview.update(this.camera, this.targetCameraAngle, delta, this.root.clientHeight);
     this.controlTutorial.update(delta, this.orientation);
     this.updateSpeech();

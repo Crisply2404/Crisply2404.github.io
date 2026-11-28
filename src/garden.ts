@@ -10,7 +10,7 @@ import { grassRelief, plaster, soil, stone, wood, type Surface } from './garden-
 import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
 import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
 import { CONFIG } from './mono/config';
-import { gardenBounds, gardenDoor, gardenLevel } from './world';
+import { gardenBounds, gardenDoor, gardenLevel, gardenObjects } from './world';
 
 // 秘密花园的画面：一块悬在天上的箱庭。方块岛的切面露出一层层土和石头，岛上是一间朝镜头敞开的小屋，
 // 暖色的阳光从西窗斜照进来，画面上下用移轴模糊，看起来像拍桌上的模型。规则见 docs/adr/0007-explorable-world.md。
@@ -137,6 +137,7 @@ export class Garden {
     this.buildFloor();
     this.buildHouse();
     this.buildFurniture();
+    this.buildKeepsakes();
     this.buildClouds();
     ({ beam: this.beam, motes: this.motes, seeds: this.moteSeeds } = this.buildSunlight());
 
@@ -611,6 +612,36 @@ export class Garden {
       }
       this.add(new THREE.Mesh(petal, yellow), x, floorY + height + 0.6, z, false).scale.setScalar(1.8);
     }
+  }
+
+  // 放秘密的三样东西：坐台上一封盖着红蜡封的信，东墙边小木架上摊开的留言本，花盆旁边一只包着铜边的木盒子。
+  private buildKeepsakes(): void {
+    const paper = this.standard(0xfbf5e8, 0.85), wax = new THREE.MeshPhysicalMaterial({ color: 0xb3352b, roughness: 0.35, clearcoat: 0.6 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc89b4a, roughness: 0.35, metalness: 0.8 });
+    const { letter, guestbook, memories } = gardenObjects;
+    // 信：一只平放的信封，封口一道折痕，中间一枚蜡封。
+    const envelope = this.add(new THREE.Mesh(new RoundedBoxGeometry(30, 1.6, 20, 1, 0.6), paper), letter.x, floorY + 40.8, letter.z);
+    envelope.rotation.y = 0.25;
+    const flap = this.add(new THREE.Mesh(new THREE.ConeGeometry(15, 1, 3).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), this.standard(0xf1e7d2, 0.85)), 0, 1.2, -4, false, envelope);
+    flap.scale.set(1, 0.5, 0.62);
+    this.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 1.4, 20), wax), 0, 1.4, 1, false, envelope);
+    // 留言本：一根木柱撑着一块斜板，上面摊开一本书，两页微微翘起。
+    const stand = new THREE.Group(); stand.position.set(guestbook.x, floorY, guestbook.z); stand.rotation.y = -Math.PI / 2; this.scene.add(stand);
+    this.add(new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.4, 30, 12), this.woodMaterial), 0, 15, 0, true, stand);
+    this.add(new THREE.Mesh(new THREE.CylinderGeometry(9, 10, 3, 16), this.woodMaterial), 0, 1.5, 0, true, stand);
+    const board = this.add(new THREE.Mesh(new RoundedBoxGeometry(30, 2.4, 22, 1, 1), this.lightWoodMaterial), 0, 31, 0, true, stand);
+    board.rotation.x = 0.35;
+    for (const side of [-1, 1]) {
+      const page = this.add(new THREE.Mesh(new RoundedBoxGeometry(13, 1.2, 18, 1, 0.5), paper), side * 6.8, 1.6, 0, true, board);
+      page.rotation.z = side * -0.12;
+    }
+    this.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1.4, 18), this.standard(0x8a3b2e, 0.6)), 0, 1.6, 0, false, board);
+    // 回忆：一只木盒子，两道铜边和一把小铜锁。
+    const box = this.add(new THREE.Mesh(new RoundedBoxGeometry(34, 20, 24, 2, 2), this.woodMaterial), memories.x, floorY + 10, memories.z);
+    box.rotation.y = 0.4;
+    this.add(new THREE.Mesh(new RoundedBoxGeometry(35, 6, 25, 1, 1.5), this.lightWoodMaterial), 0, 9, 0, true, box);
+    for (const x of [-11, 11]) this.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 21, 24.6), brass), x, 0.5, 0, false, box);
+    this.add(new THREE.Mesh(new RoundedBoxGeometry(5, 6, 1.6, 1, 0.6), brass), 0, 4, 12.6, false, box);
   }
 
   // 岛底下和四周飘着的几朵棉花一样的云，慢慢往东漂。

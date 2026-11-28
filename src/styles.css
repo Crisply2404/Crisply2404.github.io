@@ -242,6 +242,112 @@ a {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
+/* 秘密花园里的信、回忆和留言本：一张暖白的纸，浮在画面右上方；手机上贴着下边。 */
+.garden-panel {
+  position: absolute;
+  top: 84px;
+  right: 24px;
+  z-index: 4;
+  width: min(380px, calc(100% - 32px));
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  padding: 20px 24px 22px;
+  border-radius: 14px;
+  background: #fffaf0;
+  color: #3b2f24;
+  box-shadow: 0 12px 32px rgba(70, 45, 20, 0.28);
+  font: 15px/1.75 var(--site-font-family);
+}
+
+.garden-panel h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.garden-panel h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.garden-panel p {
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+}
+
+.garden-panel .garden-note {
+  color: #8a7660;
+}
+
+.garden-memory {
+  padding: 12px 0;
+  border-top: 1px dashed #d9c8b0;
+}
+
+.garden-memory img {
+  display: block;
+  width: 100%;
+  margin: 6px 0 8px;
+  border-radius: 8px;
+}
+
+.garden-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.garden-form textarea {
+  flex: 1;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid #d9c8b0;
+  border-radius: 8px;
+  background: #fffdf8;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+.garden-form button {
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #7a5233;
+  color: #fffaf0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.garden-form button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.garden-entry {
+  padding-top: 8px;
+  border-top: 1px dashed #d9c8b0;
+}
+
+.garden-entry time {
+  display: block;
+  color: #a08c74;
+  font-size: 12px;
+}
+
+@media (max-width: 599px) {
+  .garden-panel {
+    top: auto;
+    right: 16px;
+    bottom: 96px;
+    left: 16px;
+    width: auto;
+    max-height: 46vh;
+  }
+}
+
 /* 拖动示意：一个小球，一根手指按在它右下方左右滑动。 */
 .tutorial-drag {
   position: relative;

@@ -104,6 +104,10 @@ The Room behind the Key door: a platform with a hole in its middle. The Height l
 The room far below the Well room, and the only place drawn as a lit diorama instead of the MONO TOWER object model: a cottage cut open toward the camera on a floating block of earth, with windows, gingham curtains, sunlight through the west window and a tilt-shift blur. Every ball keeps its size and physics and is drawn as white marble. The view whites out during the fall and clears on arrival.
 _Avoid_: garden level, bonus room
 
+**Keepsake**:
+One of the three things in the Secret garden: a letter, a box of memories and a guestbook. Rolling the ball beside one opens its page. Their content lives only on the presence server, which releases it only to a connection it watched walk through the Key door, stand in the Well room, fall and land in the garden.
+_Avoid_: easter egg, unlockable
+
 **Ball stick**:
 On touch screens, a drag that starts on one's own ball: the ball rolls toward where the finger moves on screen, faster the farther it goes, and stops on release.
 

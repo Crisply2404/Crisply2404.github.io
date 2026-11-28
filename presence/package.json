@@ -7,8 +7,9 @@
     "start": "wrangler dev --port 8788",
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit",
-    "test": "node tests/relay-check.mjs",
-    "test:speech": "node tests/speech-check.mjs"
+    "test": "node tests/relay-check.mjs && node tests/garden-check.mjs",
+    "test:speech": "node tests/speech-check.mjs",
+    "garden:upload": "node scripts/upload-garden.mjs"
   },
   "dependencies": {
     "zod": "^4.1.0"

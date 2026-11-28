@@ -1,3 +1,5 @@
+import type { GardenContent, GardenEntry } from './presence-rules';
+
 export type ViewMode = 'game' | 'list';
 
 export type DoorSide = 'left' | 'right';
@@ -41,11 +43,18 @@ export interface AvatarState {
 }
 
 export interface PresenceMessage {
-  type: 'state' | 'join' | 'leave' | 'snapshot' | 'speech';
+  type: 'state' | 'join' | 'leave' | 'snapshot' | 'speech' | 'garden' | 'garden-closed' | 'guestbook-entry';
   id?: string;
   avatar?: Omit<AvatarState, 'updatedAt'>;
   avatars?: Array<Omit<AvatarState, 'updatedAt'>>;
   text?: string;
   durationMs?: number;
+  features?: string[];
+  content?: GardenContent;
+  guestbook?: GardenEntry[];
+  entry?: GardenEntry;
 }
+
+// 服务器关于秘密花园的回复：拿到里面的东西、没有走进来所以拿不到、留言本里多了一条。
+export type GardenEvent = { kind: 'open'; content: GardenContent; guestbook: GardenEntry[] } | { kind: 'closed' } | { kind: 'entry'; entry: GardenEntry };
 

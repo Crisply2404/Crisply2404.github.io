@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BlockData } from './mono/blocks';
 import type { DoorConfig } from './types';
-import { corridorBlocks, corridorEndZ, corridorStartZ, doorPosition, doors, spawn } from './sceneConfig';
+import { corridorBlocks, corridorEndZ, corridorStartZ, doorPosition, doors, secretDoorPosition, spawn } from './sceneConfig';
 
 // 走廊以外的世界。规则见 docs/adr/0007-explorable-world.md 和 docs/adr/0008-doors-and-line-of-sight.md。
 // 坐标为方块格，世界坐标是格坐标乘 40。每个房间有自己的一片坐标，互相离得很远；
@@ -126,12 +126,9 @@ export const gardenObjects = {
 // 走廊两旁的碎块：像走廊是从一大块东西上切下来的，剩下的碎块还飘在旁边。位置每周重新排一次，按周数算，同一周所有人看到的一样。
 // 碎块只放在每扇门正对面的那一侧附近，门后的视线不往那里伸。远离镜头那一侧（-x）的碎块比走廊高两层以上，跳不上去；
 // 靠近镜头那一侧（+x）的碎块在走廊以下八层以外，球掉到那么深之前已经回到起点，不会被困在上面。
-// 其中一处有一条跳得上去的小路，通往一块小平台，平台上立着一句提示，每周换一句。
+// 那扇看不见的门所在的那一排不放碎块，门后的视线会从那里伸出去。
 const weekOrigin = Date.UTC(2026, 0, 5);
 export const sceneryWeek = (time: number): number => Math.floor((time - weekOrigin) / 604800000);
-export const trailHints = ['Something hides behind my name.', 'The start is not the edge.', 'Some walls need two.',
-  'The last door wants a key.', 'Look down the well.', 'The pillar keeps a key.'];
-export interface Scenery { blocks: BlockData[]; trail: THREE.Vector3[]; hint: { position: THREE.Vector3; text: string } }
 function seeded(seed: number): () => number {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -140,23 +137,13 @@ function seeded(seed: number): () => number {
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   };
 }
-export function corridorScenery(week: number): Scenery {
+export function corridorScenery(week: number): BlockData[] {
   const random = seeded(week * 7919 + 13);
   const pick = (from: number, to: number): number => from + Math.floor(random() * (to - from + 1));
-  // side 是门正对面那一侧：+1 为 +x。gz 是门所在的那一排，那里已经有一块带尖刺的方块。
-  const spots = doors.map((door) => ({ side: door.side === 'left' ? 1 : -1, gz: Math.round(door.z / 40) }));
-  // 小路只出现在走廊两头：第一扇门正对面靠起点的那一边，或者最后一扇门正对面靠尽头的那一边，
-  // 离同一侧最近的门都有八格，不在门后的视线里。
-  const first = random() < 0.5;
-  const trailSpot = first ? spots[0] : spots[spots.length - 1];
-  const row = trailSpot.gz + (first ? 2 : -2);
-  const s = trailSpot.side;
-  // 小路：离走廊边隔一格，一路往外，每一跳隔一格、最多高一层，最后是一块 2×2 的平台。
-  const trailBlocks = [standard(4 * s, 0, row), standard(6 * s, 1, row), standard(8 * s, 1, row), ...slab(Math.min(10 * s, 11 * s), Math.max(10 * s, 11 * s), 2, row, row + 1)];
-  const trail = [standing(2 * s, 0, row), standing(4 * s, 0, row), standing(6 * s, 1, row), standing(8 * s, 1, row), standing(10.5 * s, 2, row + 0.5)];
-  const blocks: BlockData[] = [...trailBlocks];
+  // side 是门正对面那一侧：+1 为 +x。gz 是门所在的那一排，那里有一块带尖刺的方块，或者那扇看不见的门。
+  const spots = doors.filter((door) => door.z !== secretDoorPosition.z).map((door) => ({ side: door.side === 'left' ? 1 : -1, gz: Math.round(door.z / 40) }));
+  const blocks: BlockData[] = [];
   for (const spot of spots) {
-    if (spot === trailSpot) continue;
     for (let count = pick(1, 3); count > 0; count -= 1) {
       const gx = spot.side * pick(spot.side > 0 ? 5 : 5, 10), gz = spot.gz + pick(-2, 2);
       const gy = spot.side > 0 ? -pick(8, 13) : pick(2, 5);
@@ -168,9 +155,39 @@ export function corridorScenery(week: number): Scenery {
       if (shape === 3) blocks.push(spike(gx, gy + 1, gz));
     }
   }
-  return { blocks, trail, hint: { position: standing(10.5 * s, 2, row + 0.5), text: trailHints[((week % trailHints.length) + trailHints.length) % trailHints.length] } };
+  return blocks;
 }
-export const scenery = corridorScenery(sceneryWeek(Date.now()));
+const sceneryBlocks = corridorScenery(sceneryWeek(Date.now()));
+
+// 暗路：走廊上那扇看不见的门后面，一条一格宽、弯来弯去往下走的小路，四周是黑的，只有球附近几格看得见。
+// 一路往西，转了好几个弯，一共往下八层；每一跳隔一格、上下最多一层，或者同一高度隔两格，倒着也走得回去。
+// 尽头是另一扇看不见的门，出去是塔区广场的东边。darkRoute 是一步步站脚的地方，单元测试用真实物理两个方向都走一遍。
+const darkBlocks: BlockData[] = [];
+export const darkRoute: THREE.Vector3[] = [];
+// cells 是这一段的方块；points 是在这一段上依次站到的格子（格坐标，高度是方块那一层）。
+const path = (cells: BlockData[], ...points: [number, number, number][]): void => {
+  darkBlocks.push(...cells);
+  for (const [gx, gy, gz] of points) darkRoute.push(standing(gx, gy, gz));
+};
+path(slab(127, 130, 0, 0, 0), [129, 0, 0], [127, 0, 0]);
+path(slab(125, 125, -1, -3, 0), [125, -1, 0], [125, -1, -3]);
+path(slab(123, 125, -2, -5, -5), [125, -2, -5], [123, -2, -5]);
+path([standard(121, -2, -5)], [121, -2, -5]);
+path([standard(118, -2, -5)], [118, -2, -5]);
+path(slab(118, 118, -3, -3, -1), [118, -3, -3], [118, -3, -1]);
+path([standard(118, -3, 1)], [118, -3, 1]);
+path(slab(114, 116, -4, 1, 1), [116, -4, 1], [114, -4, 1]);
+path(slab(114, 114, -3, 3, 4), [114, -3, 3], [114, -3, 4]);
+path(slab(109, 114, -4, 6, 6), [114, -4, 6], [109, -4, 6]);
+path([standard(107, -5, 6)], [107, -5, 6]);
+path(slab(107, 107, -5, 2, 4), [107, -5, 4], [107, -5, 2]);
+path([standard(107, -6, 0)], [107, -6, 0]);
+path([standard(107, -6, -2)], [107, -6, -2]);
+path(slab(103, 105, -7, -2, -2), [105, -7, -2], [103, -7, -2]);
+// 尽头是一块 4×3 的平台，门立在最西边那一格的正中。
+path(slab(98, 101, -8, -3, -1), [101, -8, -2], [99, -8, -2]);
+// 暗路两头的门：在走廊上和塔区广场东边那一格的正中，平时看不见，球走到跟前才显出来。
+const darkEntry = standing(130, 0, 0), darkExit = standing(98, -8, -2), plazaSecret = standing(5, P, 10);
 
 // 页面房间：每扇站点入口门的另一侧是一块五格宽、七格深的地面。地面离门最远的那条边上投出一张卡片，见 src/mono/page-card.ts。
 // forward 是从门往房间里走的方向；origin 是门在这个房间里的位置（地面高度）；card 是卡片底边的中点，在那条边上、地面的高度。
@@ -182,7 +199,8 @@ const roomCells = (base: number, direction: number): BlockData[] =>
   Array.from({ length: roomDepth }, (_, index) => slab(base + direction * index, base + direction * index, 0, -2, 2)).flat();
 
 // 门：front 一侧是 normal 指向的房间，back 是另一侧。position 和 twin 是同一扇门在两个房间里的位置（球站在门正中时球心的位置）。
-export interface Portal { id: string; kind: 'site' | 'key' | 'pair'; front: string; back: string;
+// secret 是暗路两头的门：门扇上什么也不画，front 那一侧平时看不见。
+export interface Portal { id: string; kind: 'site' | 'key' | 'pair' | 'secret'; front: string; back: string;
   position: THREE.Vector3; twin: THREE.Vector3; normal: THREE.Vector3; door?: DoorConfig }
 export const lockedDoor = new THREE.Vector3(0, spawn.y, corridorEndZ + 20);
 const pagePortals: Portal[] = [];
@@ -204,11 +222,13 @@ export const portals: readonly Portal[] = [
   ...pagePortals,
   { id: 'key', kind: 'key', front: 'outside', back: 'well', position: lockedDoor, twin: standing(60, 0, 2), normal: new THREE.Vector3(0, 0, 1) },
   { id: 'pair', kind: 'pair', front: 'outside', back: 'coop', position: standing(-4, plazaLevel, 3), twin: standing(coopX, 0, 4), normal: new THREE.Vector3(0, 0, 1) },
+  { id: 'dark', kind: 'secret', front: 'outside', back: 'dark', position: secretDoorPosition, twin: darkEntry, normal: new THREE.Vector3(1, 0, 0) },
+  { id: 'dark-exit', kind: 'secret', front: 'outside', back: 'dark', position: plazaSecret, twin: darkExit, normal: new THREE.Vector3(-1, 0, 0) },
 ];
 
 // 每个房间里画成黑底白线的方块，按相距很远的几片分开：走廊和塔区同属室外，但从来不会同时出现在画面里。
 export const roomBlocks: ReadonlyMap<string, readonly (readonly BlockData[])[]> = new Map<string, readonly (readonly BlockData[])[]>([
-  ['outside', [corridorBlocks(), towerBlocks, scenery.blocks]], ['well', [wellBlocks]], ['coop', [coopBlocks]],
+  ['outside', [corridorBlocks(), towerBlocks, sceneryBlocks]], ['well', [wellBlocks]], ['coop', [coopBlocks]], ['dark', [darkBlocks]],
   ...[...pageBlocks].map(([room, blocks]): [string, BlockData[][]] => [room, [blocks]]),
 ]);
 
@@ -235,6 +255,7 @@ const zones: readonly Zone[] = [
   towerZone,
   zone('coop', coopX - 6, coopX + 6, 0, 5, -37, 4, standing(coopX, 0, 2)),
   zone('well', 57, 63, 0, 5, -6, 2, standing(60, 0, 1)),
+  zone('dark', 98, 130, -8, 1, -5, 6, darkRoute[0]),
   gardenZone,
   ...pageRooms.map(({ room, origin, forward }) => {
     const base = origin.x / 40, far = base + forward.x * (roomDepth - 1);

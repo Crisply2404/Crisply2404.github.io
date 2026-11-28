@@ -31,14 +31,18 @@ The animated hint underneath the homepage mode button that explains how to enter
 The original standard block with one spike on top, replacing the mouse cursor in the List view. The spike tip marks the pointer position. Its view rotates around its own center with the keyboard. Collision boundaries contain the projected geometry and both visible stroke widths. A moving block transfers its normal velocity to the ball with restitution 0.65 and keeps following the pointer. The ball continues moving and slows through friction. Cursor and ball share one compositing group, which inverts over highlighted rows while preserving white intersections between them. It is hidden for touch input and removed when leaving the List view.
 
 **Corridor**:
-A straight, extendable passage whose configured doors are the site's entrances. A spiked block floats opposite each door, and Corridor scenery floats around it.
+A straight, extendable passage whose configured doors are the site's entrances. A spiked block floats opposite each door except the Hockey door, opposite which stands the Hidden door, and Corridor scenery floats around it.
 _Avoid_: map, hub
 
 **Corridor scenery**:
-The loose fragments floating beside the Corridor, placed only where no Door's Line of sight reaches and rearranged every week. One week's arrangement includes a jumpable Trail to a small ledge carrying that week's Trail hint.
+The loose fragments floating beside the Corridor, placed only where no Door's Line of sight reaches and rearranged every week.
 
-**Trail hint**:
-A single-stroke sentence at the end of the Trail beside the Corridor, changing weekly, that points toward something hidden in the world.
+**Hidden door**:
+A Door with a blank leaf whose near side is absent until the ball comes within 60 of it; it then grows out of the floor and opens like any Door, and sinks back once shut and left. One stands opposite the Hockey door on the Corridor, one on the east edge of the Tower zone plaza; they are the two ends of the Dark path.
+_Avoid_: secret passage, easter egg
+
+**Dark path**:
+The Room behind the Hidden doors: a one-cell-wide path winding west and down eight levels, lit only within 240 of the ball and fading to black beyond, so neither its course nor its end can be seen ahead. Falling off returns the ball to the last cell it stood on.
 
 **Door**:
 An opening in the wall between two Rooms, standing in both of them. Its leaf (panel and symbol) swings open on one post as the ball comes near in front of the opening on the proper side, closes gradually once the ball leaves that front area, and is solid at every angle; a leaf that would swing into the ball waits until the ball moves away. Passing beside a Door does not open it. A site Door also names a site area with a side, position, path and visual treatment; behind it lies a Page sheet.
@@ -62,7 +66,7 @@ A vertical line of short dashes connecting an airborne Game view ball's center t
 _Avoid_: shadow, ground marker
 
 **Room**:
-One side of a Door: the outdoors (Corridor and Tower zone), the Well room, the Co-op zone, or the Page sheet behind a site Door. The ball's Room is drawn in full; a Room behind an open Door is drawn only within the Line of sight.
+One side of a Door: the outdoors (Corridor and Tower zone), the Well room, the Co-op zone, the Dark path, or the Page sheet behind a site Door. The ball's Room is drawn in full (the Dark path only within its light); a Room behind an open Door is drawn only within the Line of sight.
 
 **Line of sight**:
 The part of the Room behind an open Door that the ball can see: beyond the Door's threshold and between the two sight lines from the ball through the edges of the opening, which open up continuously to lie along the wall as the ball reaches the Door's plane. All three edges are taken on screen, so nothing seen through the Door crosses the threshold or the Sight guides in the picture. It starts as a narrow strip straight ahead, widens as the ball approaches, is half of each Room in the doorway, and narrows again behind the ball after it passes. A ball beside the opening that has crossed the Door's plane sees nothing through it. Nothing outside it is drawn.
@@ -79,7 +83,7 @@ _Avoid_: page sheet, preview, screenshot
 A place outside the Corridor that most visitors never see: more than a screen away, or behind a Door. It is reached by a Door or by falling, and left the same ways; falling out of the Tower zone or the Secret garden drops the ball back onto the Corridor's start. Restarting returns the ball to the entry of the Zone it stands in.
 
 **Tower zone**:
-The plaza far below the back of the Corridor's start, reached by jumping off behind the spawn. The Parkour route starts at its west edge, and the Door to the Co-op zone stands on it.
+The plaza far below the back of the Corridor's start, reached by jumping off behind the spawn. The Parkour route starts at its west edge, the Door to the Co-op zone stands on it, and a Hidden door on its east edge leads back up the Dark path.
 _Avoid_: parkour level
 
 **Parkour route**:

@@ -18,10 +18,9 @@ import { CanvasNavigation, type ViewGesture } from './mono/canvas-navigation';
 import { PageCard } from './mono/page-card';
 import { SpeechBubbles } from './speech';
 import { speechRange } from './presence-rules';
-import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenLevel, gardenSeat, inGarden, loopArrival, loopsToStart, mechanisms, portals,
-  cardHeight, cardWidth, pageRooms, roomAt, roomBlocks, scenery, solidBlocks, summit, walkableBlocks, wellCenter, zoneEntry,
+import { checkpoints, darkRoute, fallLimit, gardenArrival, gardenFloor, gardenLevel, gardenSeat, inGarden, loopArrival, loopsToStart, mechanisms, portals,
+  cardHeight, cardWidth, pageRooms, roomAt, roomBlocks, solidBlocks, summit, walkableBlocks, wellCenter, zoneEntry,
   type Mechanism, type PageRoom, type Portal } from './world';
-import { doorTitleSegments } from './mono/door-title';
 import pairSymbol from './mono/icons/pair-symbol.svg?raw';
 import { Garden } from './garden';
 import { GardenSecrets } from './garden-secrets';
@@ -34,9 +33,10 @@ type KeyName = 'w' | 'a' | 's' | 'd' | 'q' | 'e' | 'r' | ' ';
 type Colliders = ReturnType<PhysicsEngine['addBlocks']>;
 interface RemoteAvatar { target: AvatarState; object: THREE.Group; heightLine: HeightLine }
 // 一扇门的运行状态。gates 和 leaves 的第 0 项在门前的房间里，第 1 项在门后的房间里。
+// seen 是门前那一份显出来了多少：暗路两头的门平时是 0，球走到跟前时从地面长出来；其他门一直是 1。
 interface DoorState {
   portal: Portal; gates: THREE.Group[]; leaves: THREE.Object3D[];
-  tangent: THREE.Vector3; facing: number; open: number; swing: number; solid: Colliders | undefined; leafSolid: Colliders;
+  tangent: THREE.Vector3; facing: number; open: number; swing: number; solid: Colliders | undefined; leafSolid: Colliders; seen: number;
 }
 // 透过一扇开着的门看到另一个房间：planes 围出视线能到的楔形，offset 是把那个房间画到门后所用的平移。
 // threshold 是门所在的平面，门后一侧为正。
@@ -48,6 +48,8 @@ const whiteStart = -200, whiteFull = -700, whiteEnd = gardenArrival.y + 140;
 // 走进页面房间这么深以后镜头转向那张纸。
 const openFrom = 130, openSpan = 80, openStep = 0.06, arriveDepth = 150, arriveSeconds = 0.9;
 const openLimit = THREE.MathUtils.degToRad(60);
+// 暗路里灯光照到的半径：大约看得见前后五六格。
+const lanternRadius = 240;
 const up = new THREE.Vector3(0, 1, 0);
 
 export class GameScene {
@@ -77,7 +79,6 @@ export class GameScene {
   private readonly machines: { mechanism: Mechanism; objects: THREE.Group; marks: THREE.Mesh[]; colliders: Colliders | undefined }[] = [];
   private readonly checkpointMarkers: CheckpointMarker[] = [];
   private summitKey!: SummitKey;
-  private hintSign!: THREE.Group;
   private room = 'outside';
   private view: DoorView | undefined;
   private pending: THREE.Vector3 | undefined;
@@ -227,21 +228,6 @@ export class GameScene {
     }
     this.summitKey = new SummitKey(this.visualBuilder);
     this.roomGroup('outside').add(this.summitKey.group);
-    // 走廊旁那条小路尽头的提示：单线字，每行最多 16 个字符，一直正对镜头。
-    const lines: string[] = [];
-    for (const word of scenery.hint.text.split(' ')) {
-      if (lines.length && `${lines[lines.length - 1]} ${word}`.length <= 16) lines[lines.length - 1] += ` ${word}`; else lines.push(word);
-    }
-    this.hintSign = new THREE.Group();
-    this.hintSign.name = 'TrailHint';
-    lines.forEach((line, index) => {
-      const lift = new THREE.Vector3(0, (lines.length - 1 - index) * 22, 0);
-      const text = this.visualBuilder.createStroke(doorTitleSegments(line).map(([a, b]): Segment => [a.clone().add(lift), b.clone().add(lift)]));
-      text.material = this.rendering.fineStroke;
-      this.hintSign.add(text);
-    });
-    this.hintSign.position.copy(scenery.hint.position).setY(scenery.hint.position.y + 30);
-    this.roomGroup('outside').add(this.hintSign);
     // 合作区的机关：闸墙一开始立着，断桥一开始没有。踏板画成两层方框，踩住时里面一层消失。
     const coop = this.roomGroup('coop');
     for (const mechanism of mechanisms) {
@@ -263,11 +249,11 @@ export class GameScene {
     this.player.place(spawn);
   }
 
-  // 一扇门在门前和门后的房间里各立一次：同样的门框、门扇和图形。门框的立柱和横梁是实心的。
+  // 一扇门在门前和门后的房间里各立一次：同样的门框、门扇和图形。门框的立柱和横梁是实心的。暗路两头的门扇上什么也不画。
   private addDoor(portal: Portal): void {
     const angle = portal.normal.x !== 0 ? Math.PI / 2 : 0;
-    const graphics: DoorGraphics = portal.door ? doorGraphics[portal.door.graphics]
-      : { symbol: portal.kind === 'key' ? keyholeSymbol : pairSymbol, extent: 34 };
+    const graphics: DoorGraphics | undefined = portal.door ? doorGraphics[portal.door.graphics]
+      : portal.kind === 'secret' ? undefined : { symbol: portal.kind === 'key' ? keyholeSymbol : pairSymbol, extent: 34 };
     const tangent = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
     const facing = portal.normal.dot(new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)));
     const places = [{ room: portal.front, position: portal.position }, { room: portal.back, position: portal.twin }];
@@ -280,7 +266,7 @@ export class GameScene {
       this.physics.addBox(base.clone().setY(base.y + 72), this.frameExtent(tangent, 29, CONFIG.thickness / 2));
       return gate;
     });
-    this.doors.push({ portal, gates, leaves: gates.map((gate) => gate.getObjectByName('DoorLeaf')!), tangent, facing, open: 0, swing: 1, solid: undefined, leafSolid: [] });
+    this.doors.push({ portal, gates, leaves: gates.map((gate) => gate.getObjectByName('DoorLeaf')!), tangent, facing, open: 0, swing: 1, solid: undefined, leafSolid: [], seen: portal.kind === 'secret' ? 0 : 1 });
   }
 
   // 门扇绕立柱转开 open 时，在 position 处那一侧的门扇：hinge 是立柱脚下，along 是门扇从立柱伸出去的方向，yaw 是它绕竖直方向的角度。
@@ -371,8 +357,10 @@ export class GameScene {
       if (point.distanceTo(ball.center) <= ball.radius) { this.speech.open(); this.updateSpeech(); return; }
     }
     const raycaster = this.screenRay(point);
+    // 暗路里只有灯光照到的地面点得到。
     const topHit = (ground: THREE.Object3D): THREE.Intersection | undefined =>
-      raycaster.intersectObject(ground.getObjectByName('BlackBlocks')!, false).find((hit) => hit.face && hit.face.normal.y > 0.99);
+      raycaster.intersectObject(ground.getObjectByName('BlackBlocks')!, false).find((hit) => hit.face && hit.face.normal.y > 0.99
+        && (ground !== this.roomGroup('dark') || hit.point.distanceTo(this.player.pos) < lanternRadius * 0.8));
     if (this.gardenActive) {
       const hit = topHit(this.gardenGround);
       if (hit) this.walkTo(hit.point.clone().setY(hit.point.y + playerRadius + 0.02), hit.point);
@@ -545,8 +533,15 @@ export class GameScene {
     for (const door of this.doors) {
       const { portal } = door;
       const front = this.room === portal.front;
+      if (portal.kind === 'secret') {
+        // 暗路两头的门：球走到离门 60 以内时，门前的那一份从地面长出来；门关上、球走到 140 以外才收回去。球在暗路里时两扇门都在。
+        const near = Math.hypot(this.player.pos.x - portal.position.x, this.player.pos.z - portal.position.z);
+        const level = Math.abs(this.player.pos.y - portal.position.y) < 90;
+        const show = this.room === portal.back || door.open > 0 || (front && level && (near < 60 || (near < 140 && door.seen > 0)));
+        door.seen = THREE.MathUtils.clamp(door.seen + (show ? 1 : -1) / 18, 0, 1);
+      }
       let target = 0;
-      if ((front || this.room === portal.back) && !(portal.kind === 'key' && !hasKey())) {
+      if ((front || this.room === portal.back) && door.seen >= 1 && !(portal.kind === 'key' && !hasKey())) {
         const offset = this.player.pos.clone().sub(front ? portal.position : portal.twin);
         // ahead 是球在门的哪一侧、离门多远（在自己这一侧为正），aside 是球离门洞中线多远。
         const ahead = offset.dot(portal.normal) * (front ? 1 : -1), aside = Math.abs(offset.dot(door.tangent));
@@ -617,6 +612,8 @@ export class GameScene {
       // 换了区域才回到入口，同一个区域里碰过的旗子一直有效。
       if (entry && entry !== this.zone) { this.zone = entry; this.respawn = entry; }
       for (const checkpoint of checkpoints) if (position.distanceTo(checkpoint.position) < 30) this.respawn = checkpoint.position;
+      // 暗路上没有旗子，掉下去回到最后站过的那一块。
+      if (this.room === 'dark') for (const point of darkRoute) if (position.distanceTo(point) < 30) this.respawn = point;
     }
     this.checkpointMarkers.forEach((marker, index) => marker.setActive(this.respawn === checkpoints[index].position));
   }
@@ -701,7 +698,7 @@ export class GameScene {
   private renderState(): string {
     const values = [...this.player.pos.toArray(), ...this.viewOffset.toArray(), this.camera.zoom, this.cameraAngle, ...this.respawn.toArray()];
     for (const remote of this.remoteAvatars.values()) values.push(...remote.object.position.toArray());
-    for (const door of this.doors) values.push(door.open);
+    for (const door of this.doors) values.push(door.open, door.seen);
     for (const machine of this.machines) values.push(machine.colliders ? 1 : 0, ...machine.marks.map((mark) => Number(mark.visible)));
     return values.map((value) => Math.round(value * 100)).join(',');
   }
@@ -719,7 +716,6 @@ export class GameScene {
     }
     this.renderedState = state;
     this.summitKey.animate(delta);
-    this.hintSign.rotation.y = this.cameraAngle;
     const center = this.player.pos.clone().add(this.viewOffset);
     const eye = new THREE.Vector3(Math.sin(this.cameraAngle) * VIEWPORT.cameraDistance, VIEWPORT.cameraHeight, Math.cos(this.cameraAngle) * VIEWPORT.cameraDistance);
     this.camera.up.copy(up);
@@ -771,7 +767,9 @@ export class GameScene {
         const room = index === 0 ? door.portal.front : door.portal.back;
         const parent = active && room === this.room ? this.scene : this.roomGroup(room);
         if (gate.parent !== parent) parent.add(gate);
-        gate.visible = !(active && room !== this.room);
+        const seen = index === 0 ? door.seen : 1;
+        gate.visible = !(active && room !== this.room) && seen > 0;
+        gate.scale.y = Math.max(0.001, THREE.MathUtils.smootherstep(seen, 0, 1));
       });
     }
     const avatars = [this.localAvatar, ...[...this.remoteAvatars.values()].map((remote) => remote.object)];
@@ -814,11 +812,14 @@ export class GameScene {
       this.updateSightGuides();
       const free = [this.localAvatar, this.ripple, ...this.sightGuides, ...freeAvatars,
         ...this.doors.flatMap((door) => door.gates.filter((gate) => gate.parent === this.scene))];
+      // 暗路只照亮球附近：画暗路的那一组带上以球为中心的灯光，球自己和别的房间照常画。
+      const lantern = (room: string): THREE.Vector4 | undefined => room === 'dark' ? new THREE.Vector4(position.x, position.y, position.z, lanternRadius) : undefined;
       const passes: RenderPass[] = this.view ? [
-        { objects: [here], mode: 2, planes: this.view.planes },
-        { objects: [this.roomGroup(this.view.other)], mode: 1, planes: this.view.planes },
+        { objects: [here], mode: 2, planes: this.view.planes, lantern: lantern(this.room) },
+        { objects: [this.roomGroup(this.view.other)], mode: 1, planes: this.view.planes, lantern: lantern(this.view.other) },
         { objects: free, mode: 0 },
-      ] : [{ objects: [here, ...free], mode: 0 }];
+      ] : this.room === 'dark' ? [{ objects: [here], mode: 0, lantern: lantern(this.room) }, { objects: free, mode: 0 }]
+        : [{ objects: [here, ...free], mode: 0 }];
       this.rendering.render(this.scene, this.camera, passes);
     }
     this.gardenSecrets.update(position, this.gardenActive, this.player.grounded);

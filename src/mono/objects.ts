@@ -5,7 +5,6 @@ import { CONFIG } from './config';
 import { buildEdges, type BlockData, type Segment } from './blocks';
 import { MonoRenderer } from './renderer';
 import exitSign from './assets/exit-sign.png';
-import transparentExitSign from './icons/exit_sign.svg';
 import font32 from './assets/font-32-0.png';
 import font64 from './assets/font-64-0.png';
 import fontMetrics from './assets/font-metrics.json';
@@ -151,16 +150,11 @@ export class VisualBuilder {
     edge.name = 'DoorLeafEdge'; edge.visible = false;
     leaf.add(edge);
     group.add(leaf, this.createGateFrame());
+    // 没有 graphics 时门扇上什么也不画。
     if (graphics) {
       const symbol = this.createDoorGraphic(graphics.symbol, graphics.extent ?? 38);
       symbol.name = 'DoorSymbol'; symbol.position.set(29, 36, 0);
       leaf.add(symbol);
-    } else {
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(64, 32), new THREE.MeshBasicMaterial({
-        map: this.loadTexture(transparentExitSign), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-      }));
-      face.name = 'ExitGraphic'; face.position.y = 90;
-      group.add(face);
     }
     return group;
   }

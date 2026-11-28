@@ -17,10 +17,21 @@ function include(source: string, functions: string): string {
 
 // 视线裁剪：三个竖直平面围出一块楔形区域。mode 1 只画楔形以内，mode 2 只画楔形以外，mode 0 不裁剪。
 // 线条按中心线上的点判断，方块和门板按表面上的点判断。
+// 灯光：lantern 的 w 大于 0 时，只画离 lantern.xyz 不到 w 的东西。从 0.55w 往外按 4×4 的 Bayer 表一格格熄灭，
+// 每格两个像素，到 w 处全黑。
 const clipVertex = 'varying vec3 clip_world;\nvoid main() {\n  clip_world = (modelMatrix * vec4(position, 1.0)).xyz;';
 const clipFragment = `uniform vec4 clip_planes[3];
 uniform int clip_mode;
+uniform vec4 lantern;
 varying vec3 clip_world;
+float lantern_bayer2(vec2 cell) {
+  vec2 bit = mod(cell, 2.0);
+  return 2.0 * abs(bit.x - bit.y) + bit.y;
+}
+float lantern_threshold(vec2 pixel) {
+  vec2 cell = mod(floor(pixel / 2.0), 4.0);
+  return (4.0 * lantern_bayer2(cell) + lantern_bayer2(floor(cell / 2.0)) + 0.5) / 16.0;
+}
 void main() {
   if (clip_mode != 0) {
     bool inside = true;
@@ -28,10 +39,14 @@ void main() {
       if (dot(clip_world, clip_planes[index].xyz) + clip_planes[index].w < 0.0) inside = false;
     }
     if ((clip_mode == 1) != inside) discard;
+  }
+  if (lantern.w > 0.0) {
+    float dark = (distance(clip_world, lantern.xyz) / lantern.w - 0.55) / 0.45;
+    if (dark >= 1.0 || dark > lantern_threshold(gl_FragCoord.xy)) discard;
   }`;
 
-// 一次绘制里的一组物件：只显示 objects，按 mode 和 planes 裁剪。
-export interface RenderPass { objects: readonly THREE.Object3D[]; mode: 0 | 1 | 2; planes?: readonly THREE.Plane[] }
+// 一次绘制里的一组物件：只显示 objects，按 mode 和 planes 裁剪；有 lantern 时只画灯光照到的地方。
+export interface RenderPass { objects: readonly THREE.Object3D[]; mode: 0 | 1 | 2; planes?: readonly THREE.Plane[]; lantern?: THREE.Vector4 }
 
 export class MonoRenderer {
   public readonly renderer: THREE.WebGLRenderer;
@@ -45,6 +60,7 @@ export class MonoRenderer {
   private readonly doorSymbols = new Map<number, THREE.ShaderMaterial>();
   private readonly clipPlanes = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()];
   private readonly clipMode = { value: 0 };
+  private readonly lantern = { value: new THREE.Vector4() };
   private readonly target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   private readonly viewport = new THREE.Vector2(1, 1);
   private readonly inverseProjection = new THREE.Matrix4();
@@ -147,15 +163,17 @@ export class MonoRenderer {
     this.projection.copy(camera.projectionMatrix);
     const shown = new Map(scene.children.map((child) => [child, child.visible]));
     const draw = (): void => {
-      if (!passes) { this.clipMode.value = 0; this.renderer.render(scene, camera); return; }
+      if (!passes) { this.clipMode.value = 0; this.lantern.value.set(0, 0, 0, 0); this.renderer.render(scene, camera); return; }
       for (const pass of passes) {
         for (const [child, visible] of shown) child.visible = visible && pass.objects.includes(child);
         this.clipMode.value = pass.mode;
         pass.planes?.forEach((plane, index) => this.clipPlanes[index].set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant));
+        if (pass.lantern) this.lantern.value.copy(pass.lantern); else this.lantern.value.set(0, 0, 0, 0);
         this.renderer.render(scene, camera);
       }
       for (const [child, visible] of shown) child.visible = visible;
       this.clipMode.value = 0;
+      this.lantern.value.set(0, 0, 0, 0);
     };
     // 第 0 层是方块和球面，第 2 层是门板，一起写入颜色和深度；第 1 层的线条随后按这份深度绘制。
     camera.layers.set(0);
@@ -185,6 +203,7 @@ export class MonoRenderer {
       uniforms: {
         clip_planes: { value: this.clipPlanes },
         clip_mode: this.clipMode,
+        lantern: this.lantern,
         viewport_size: { value: this.viewport },
         inverse_projection: { value: this.inverseProjection },
         projection: { value: this.projection },

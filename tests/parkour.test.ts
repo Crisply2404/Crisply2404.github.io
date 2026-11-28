@@ -3,11 +3,11 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { PhysicsEngine, PlayerState, physicsReady } from '../src/mono/physics';
 import { CONFIG } from '../src/mono/config';
-import { corridorScenery, parkourRoute, solidBlocks } from '../src/world';
-import { corridorBlocks } from '../src/sceneConfig';
+import { corridorScenery, darkRoute, parkourRoute, solidBlocks } from '../src/world';
+import { doors, secretDoorPosition } from '../src/sceneConfig';
 
 await physicsReady;
-let physics = new PhysicsEngine(solidBlocks);
+const physics = new PhysicsEngine(solidBlocks);
 
 // 从 from 静止出发，朝 to 一直按方向键，离 to 还有 jumpAt 时起跳，起跳 hold 步后松开跳跃键（Infinity 表示一直按着）。
 function attempt(from: THREE.Vector3, to: THREE.Vector3, jumpAt: number, hold: number): boolean {
@@ -45,21 +45,25 @@ test('跑酷路线的每一步都能用真实物理跳过去', () => {
   assert.deepEqual(failed, []);
 });
 
-// 走廊旁边那条小路每周换位置；把它可能出现的每个位置都跳一遍。
-test('走廊旁边的小路每周都跳得过去', () => {
-  const seen = new Set<string>();
+// 暗路从走廊那头走到塔区那头，再倒着走回来，每一步都要跳得过去。
+test('暗路两个方向都走得通', () => {
   const failed: string[] = [];
-  for (let week = 0; week < 80 && seen.size < 2; week += 1) {
-    const { blocks, trail } = corridorScenery(week);
-    const key = `${trail[0].x}:${trail[0].z}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    physics.dispose();
-    physics = new PhysicsEngine([...corridorBlocks(), ...blocks]);
-    for (let index = 1; index < trail.length; index += 1) {
-      if (!reachable(trail[index - 1], trail[index])) failed.push(`week ${week} step ${index}`);
+  const cell = (point: THREE.Vector3): string => `(${point.x / 40}, ${Math.round((point.y - 40.02) / 40)}, ${point.z / 40})`;
+  for (const route of [darkRoute, [...darkRoute].reverse()]) {
+    for (let index = 1; index < route.length; index += 1) {
+      if (!reachable(route[index - 1], route[index])) failed.push(`${cell(route[index - 1])} → ${cell(route[index])}`);
     }
   }
-  assert.equal(seen.size, 2);
   assert.deepEqual(failed, []);
+});
+
+// 走廊旁边的碎块每周换位置；不管哪一周，都不会挡在门后的视线里，也不会出现在那扇看不见的门那一排。
+test('走廊旁边的碎块不碰门的那一侧', () => {
+  for (let week = 0; week < 60; week += 1) {
+    for (const block of corridorScenery(week)) {
+      const door = doors.find((candidate) => Math.abs(Math.round(candidate.z / 40) - block.gz) <= 2 && Math.sign(block.gx) === (candidate.side === 'left' ? -1 : 1));
+      assert.equal(door, undefined, `week ${week}: (${block.gx}, ${block.gy}, ${block.gz}) is on a door's side`);
+      assert.ok(!(block.gx < 0 && Math.abs(block.gz - secretDoorPosition.z / 40) <= 2), `week ${week}: (${block.gx}, ${block.gy}, ${block.gz}) is behind the hidden door`);
+    }
+  }
 });

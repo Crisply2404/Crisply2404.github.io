@@ -25,25 +25,33 @@ export class ControlDiagram extends THREE.Group {
   }
 }
 
+// 按 Tab 时出现的五格预览。它有自己的画布，第一次按 Tab 时才建，不按就不占用显卡。
 export class ControlPreview {
   private readonly canvas = document.createElement('canvas');
-  private readonly rendering = new MonoRenderer(this.canvas, true);
-  private readonly builder = new VisualBuilder(this.rendering);
+  private rendering: MonoRenderer | undefined;
+  private builder: VisualBuilder | undefined;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 5000);
-  private readonly diagram = new ControlDiagram(this.builder);
+  private diagram: ControlDiagram | undefined;
   private remaining = 0;
   private orientation: WasdOrientation = 0;
 
   public constructor(root: HTMLElement) {
     this.canvas.className = 'control-preview'; this.canvas.hidden = true; root.append(this.canvas);
-    this.scene.add(this.diagram);
   }
 
-  public show(orientation: WasdOrientation): void { this.orientation = orientation; this.remaining = 1.8; this.canvas.hidden = false; }
+  public show(orientation: WasdOrientation): void {
+    if (!this.rendering) {
+      this.rendering = new MonoRenderer(this.canvas, true);
+      this.builder = new VisualBuilder(this.rendering);
+      this.diagram = new ControlDiagram(this.builder);
+      this.scene.add(this.diagram);
+    }
+    this.orientation = orientation; this.remaining = 1.8; this.canvas.hidden = false;
+  }
 
   public update(sourceCamera: THREE.OrthographicCamera, angle: number, delta: number, sourceHeight: number): void {
-    if (this.remaining === 0) return;
+    if (this.remaining === 0 || !this.rendering || !this.diagram) return;
     this.remaining = Math.max(0, this.remaining - delta);
     this.canvas.hidden = this.remaining === 0;
     if (this.remaining === 0) return;
@@ -73,6 +81,6 @@ export class ControlPreview {
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
       }
     });
-    this.builder.dispose(); this.rendering.dispose(); this.canvas.remove();
+    this.builder?.dispose(); this.rendering?.dispose(); this.canvas.remove();
   }
 }

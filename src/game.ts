@@ -74,8 +74,12 @@ export class GameScene {
   private zone: THREE.Vector3 = spawn;
   private respawn = spawn;
   private lockedShake = 0;
-  private readonly garden: Garden;
+  // 花园的画面只在球进了井房以后才建：大多数访客到不了那里，建它要几十毫秒。
+  private garden: Garden | undefined;
   private gardenActive = false;
+  // 上一次画出来的画面所依据的状态；画面里没有东西变化时不重画。
+  private renderedState = '';
+  private gardenScheduled = false;
   private readonly overlay = document.createElement('div');
   private flash = 0;
   private flashWhite = false;
@@ -103,7 +107,6 @@ export class GameScene {
     this.root = root; this.onRoute = onRoute;
     this.canvas = document.createElement('canvas'); this.canvas.className = 'scene-canvas'; this.root.append(this.canvas);
     this.rendering = new MonoRenderer(this.canvas); this.visualBuilder = new VisualBuilder(this.rendering);
-    this.garden = new Garden(this.rendering.renderer);
     this.overlay.className = 'scene-overlay'; this.root.append(this.overlay);
     showKeyInHeader();
     this.localAvatar = this.visualBuilder.createPlayerMesh();
@@ -126,6 +129,7 @@ export class GameScene {
       else if (action === 'jump') this.setJump(pressed);
     });
     this.resize(); window.addEventListener('resize', this.resize, { signal: this.listenerAbort.signal });
+    this.warmNavigation();
     void Promise.all([physicsReady, this.visualBuilder.ready()]).then(() => {
       if (!this.destroyed) this.animationFrame = window.requestAnimationFrame(this.frame);
     });
@@ -134,7 +138,7 @@ export class GameScene {
   public destroy(): void {
     this.destroyed = true; this.listenerAbort.abort(); this.presence.destroy(); window.cancelAnimationFrame(this.animationFrame);
     this.mobile.dispose(); this.canvasNavigation.dispose(); this.controlPreview.dispose(); this.controlTutorial.dispose(); this.physics.dispose();
-    this.speech.destroy(); this.garden.dispose();
+    this.speech.destroy(); this.garden?.dispose();
     const geometries = new Set<THREE.BufferGeometry>();
     for (const root of [this.scene, this.gardenGround, ...this.rooms.values(), ...this.doors.flatMap((door) => door.gates)]) {
       root.traverse((object) => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); });
@@ -148,7 +152,21 @@ export class GameScene {
     const aspect = width / Math.max(height, 1), halfHeight = (width < height ? 1000 / aspect : VIEWPORT.frustumSize) / 2;
     this.camera.left = -halfHeight * aspect; this.camera.right = halfHeight * aspect; this.camera.top = halfHeight; this.camera.bottom = -halfHeight;
     this.camera.updateProjectionMatrix(); this.rendering.resize(width, height);
+    this.renderedState = '';
   };
+
+  // 在浏览器空闲的时候一点点算好寻路要用的结果；Safari 没有 requestIdleCallback，每次算 6 毫秒。
+  private warmNavigation(): void {
+    const next = (): void => {
+      if (this.destroyed) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback((deadline) => { if (!this.navigation.warm(() => deadline.timeRemaining() > 2)) next(); });
+      } else {
+        setTimeout(() => { const until = performance.now() + 6; if (!this.navigation.warm(() => performance.now() < until)) next(); }, 50);
+      }
+    };
+    next();
+  }
 
   private roomGroup(room: string): THREE.Group {
     let group = this.rooms.get(room);
@@ -158,9 +176,10 @@ export class GameScene {
 
   private buildScene(): void {
     // 每个房间一组物件。只有球所在的房间和透过开着的门看到的房间会被画出来。
-    for (const [room, blocks] of roomBlocks) {
+    for (const [room, parts] of roomBlocks) {
       const group = this.roomGroup(room);
-      group.add(this.visualBuilder.createLevelMesh(blocks));
+      // 一个房间里分开的几片地方各成一组，画面外的那几片不画。
+      for (const blocks of parts) group.add(this.visualBuilder.createLevelMesh(blocks));
       this.scene.add(group);
     }
     this.scene.add(this.ripple);
@@ -346,6 +365,8 @@ export class GameScene {
 
   private readonly frame = (now: number): void => {
     if (this.destroyed) return; const delta = Math.min((now - this.previousTime) / 1000, 0.1); this.previousTime = now; this.accumulator += delta;
+    // 一帧最多补四步，卡住的一帧不会让后面越补越慢。
+    this.accumulator = Math.min(this.accumulator, 4 * fixedStep);
     while (this.accumulator >= fixedStep) { this.update(); this.accumulator -= fixedStep; } this.render(delta); this.animationFrame = window.requestAnimationFrame(this.frame);
   };
 
@@ -546,8 +567,27 @@ export class GameScene {
     return { door, other: front ? portal.back : portal.front, offset, planes };
   }
 
+  // 画面所依据的全部状态。和上一次画的一样、也没有正在播放的动画时，这一帧不重画。
+  private renderState(): string {
+    const values = [...this.player.pos.toArray(), ...this.viewOffset.toArray(), this.camera.zoom, this.cameraAngle, ...this.respawn.toArray()];
+    for (const remote of this.remoteAvatars.values()) values.push(...remote.object.position.toArray());
+    for (const door of this.doors) values.push(door.open);
+    for (const machine of this.machines) values.push(machine.colliders ? 1 : 0, ...machine.marks.map((mark) => Number(mark.visible)));
+    return values.map((value) => Math.round(value * 100)).join(',');
+  }
+
   private render(delta: number): void {
     this.cameraAngle = THREE.MathUtils.damp(this.cameraAngle, this.targetCameraAngle, 18, delta);
+    const animating = Boolean(this.arriving) || this.gardenActive || this.ripple.visible || this.lockedShake > 0 || this.flash > 0
+      || Math.abs(this.cameraAngle - this.targetCameraAngle) > 1e-4 || this.checkpointMarkers.some((marker) => marker.animating)
+      || this.speech.active;
+    const state = this.renderState();
+    if (!animating && state === this.renderedState) {
+      this.controlPreview.update(this.camera, this.targetCameraAngle, delta, this.root.clientHeight);
+      this.controlTutorial.update(delta, this.orientation);
+      return;
+    }
+    this.renderedState = state;
     const center = this.player.pos.clone().add(this.viewOffset);
     const eye = new THREE.Vector3(Math.sin(this.cameraAngle) * VIEWPORT.cameraDistance, VIEWPORT.cameraHeight, Math.cos(this.cameraAngle) * VIEWPORT.cameraDistance);
     this.camera.up.copy(up);
@@ -612,12 +652,23 @@ export class GameScene {
       ? Math.max(THREE.MathUtils.clamp((position.y - whiteEnd) / 300, 0, 1), THREE.MathUtils.clamp((floor - 40 - position.y) / 200, 0, 1))
       : inColumn ? THREE.MathUtils.clamp((whiteStart - position.y) / (whiteStart - whiteFull), 0, 1) : 0;
     this.flash = Math.max(0, this.flash - delta / 0.5);
-    this.overlay.style.background = white > 0 || this.flashWhite ? '#fff' : '#000';
-    this.overlay.style.opacity = String(Math.max(white, this.flash));
+    const background = white > 0 || this.flashWhite ? '#fff' : '#000', opacity = String(Math.max(white, this.flash));
+    if (this.overlay.style.background !== background) this.overlay.style.background = background;
+    if (this.overlay.style.opacity !== opacity) this.overlay.style.opacity = opacity;
+    // 球进了井房，就在空闲时把花园建好，等掉下去时直接能用。
+    if (!this.garden && (this.room === 'well' || this.gardenActive)) {
+      if (this.gardenActive) this.garden = new Garden(this.rendering.renderer);
+      else if (!this.gardenScheduled) {
+        this.gardenScheduled = true;
+        const build = (): void => { if (!this.garden && !this.destroyed) this.garden = new Garden(this.rendering.renderer); };
+        // Safari 没有 requestIdleCallback，改用一个短延时。
+        if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(build, { timeout: 1500 }); else setTimeout(build, 200);
+      }
+    }
     if (this.gardenActive) {
       const balls = [{ id: this.presence.identity, position, local: true }];
       for (const [id, remote] of this.remoteAvatars) if (inGarden(remote.object.position)) balls.push({ id, position: remote.object.position, local: false });
-      this.garden.render(this.camera, balls, delta);
+      this.garden!.render(this.camera, balls, delta);
     } else {
       const here = this.roomGroup(this.room);
       const free = [this.localAvatar, this.ripple, ...this.doors.flatMap((door) => door.gates.filter((gate) => gate.parent === this.scene))];

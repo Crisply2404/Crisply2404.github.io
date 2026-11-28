@@ -110,9 +110,10 @@ export const portals: readonly Portal[] = [
   { id: 'pair', kind: 'pair', front: 'outside', back: 'coop', position: standing(-4, plazaLevel, 3), twin: standing(coopX, 0, 4), normal: new THREE.Vector3(0, 0, 1) },
 ];
 
-// 每个房间里画成黑底白线的方块。
-export const roomBlocks: ReadonlyMap<string, readonly BlockData[]> = new Map<string, readonly BlockData[]>([
-  ['outside', [...corridorBlocks(), ...towerBlocks]], ['well', wellBlocks], ['coop', coopBlocks], ...pageBlocks,
+// 每个房间里画成黑底白线的方块，按相距很远的几片分开：走廊和塔区同属室外，但从来不会同时出现在画面里。
+export const roomBlocks: ReadonlyMap<string, readonly (readonly BlockData[])[]> = new Map<string, readonly (readonly BlockData[])[]>([
+  ['outside', [corridorBlocks(), towerBlocks]], ['well', [wellBlocks]], ['coop', [coopBlocks]],
+  ...[...pageBlocks].map(([room, blocks]): [string, BlockData[][]] => [room, [blocks]]),
 ]);
 
 // 检查点的旗子立在平台正中，底座的方框四周留有空地。
@@ -164,5 +165,5 @@ export const loopsToStart = (position: THREE.Vector3): boolean =>
   (inside(towerZone, position, 2000) && position.y < plazaLevel * 40 - 260 && position.y > plazaLevel * 40 - 2000)
   || (inside(gardenZone, position, 2000) && position.y < gardenLevel * 40 - 260);
 
-export const walkableBlocks: readonly BlockData[] = [...[...roomBlocks.values()].flat(), ...gardenFloor, ...gardenSeat];
+export const walkableBlocks: readonly BlockData[] = [...[...roomBlocks.values()].flat(2), ...gardenFloor, ...gardenSeat];
 export const solidBlocks: readonly BlockData[] = [...walkableBlocks, ...gardenWalls];

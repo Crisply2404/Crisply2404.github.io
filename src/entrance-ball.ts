@@ -256,6 +256,8 @@ export class EntranceBall {
     this.viewCamera.lookAt(0, 0, 0);
     this.viewCamera.updateMatrixWorld();
     this.cursor.setAngle(this.cameraAngle);
+    // 一帧最多补三步。卡住的一帧不会让下一帧补更多步、越补越慢。
+    this.accumulator = Math.min(this.accumulator, 3 / 60);
     while (this.accumulator >= 1 / 60) { this.step(); this.accumulator -= 1 / 60; }
     if (this.brokenAt !== undefined) this.animateShards(now);
     this.updateWorkGuide();

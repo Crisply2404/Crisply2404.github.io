@@ -55,7 +55,8 @@ export class MonoRenderer {
 
   public constructor(canvas: HTMLCanvasElement, transparent = false) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: transparent });
-    this.renderer.setPixelRatio(window.devicePixelRatio);
+    // 三倍屏上按两倍画：线条看不出区别，要画的像素少一半以上。
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.autoClear = false;

@@ -16,6 +16,8 @@ export class SpeechBubbles {
   public editing = false;
 
   public get editorHeight(): number { return this.editing ? this.composer.offsetHeight : 0; }
+  // 正在输入、还有对话框在显示，或者输入框刚关上还在收回时，对话框的位置要每帧更新。
+  public get active(): boolean { return this.editing || this.bubbles.size > 0 || this.previousEditing; }
 
   public constructor(private readonly root: HTMLElement, private readonly send: (text: string) => void,
     private readonly onEditing: (editing: boolean) => void) {

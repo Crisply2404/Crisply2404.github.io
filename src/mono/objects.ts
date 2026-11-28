@@ -78,10 +78,12 @@ export class VisualBuilder {
     geometry.setAttribute('direction', new THREE.Float32BufferAttribute(directions, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setAttribute('cap', new THREE.Float32BufferAttribute(caps, 1));
+    // 线条在屏幕上会向两侧展开几个像素；外接球留出余量，整组线条都在画面外时不画。
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere!.radius += 12;
     const mesh = new THREE.Mesh(geometry, this.rendering.stroke);
     mesh.name = 'WhiteEdges';
     mesh.layers.set(1);
-    mesh.frustumCulled = false;
     return mesh;
   }
 
@@ -330,6 +332,7 @@ export class CheckpointMarker extends THREE.Group {
   public isActive = false;
   public hiddenByPlayer = false;
   private pulseRemaining = 0;
+  public get animating(): boolean { return this.pulseRemaining > 0; }
   private readonly flag: THREE.Mesh;
   private readonly mask: THREE.Mesh;
 

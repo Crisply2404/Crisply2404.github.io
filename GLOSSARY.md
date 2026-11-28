@@ -72,14 +72,20 @@ The Room behind a site Door: a sheet lying on the ground that shows the page, wi
 A place outside the Corridor that most visitors never see: more than a screen away, or behind a Door. It is reached by a Door or by falling, and left the same ways; falling out of the Tower zone or the Secret garden drops the ball back onto the Corridor's start. Restarting returns the ball to the entry of the Zone it stands in.
 
 **Tower zone**:
-The plaza far below the back of the Corridor's start, reached by jumping off behind the spawn. Steps wind twice around a tower to its top, so the view has to be rotated to follow them. The last checkpoint touched is where the ball restarts.
+The plaza far below the back of the Corridor's start, reached by jumping off behind the spawn. The Parkour route starts at its west edge, and the Door to the Co-op zone stands on it.
 _Avoid_: parkour level
+
+**Parkour route**:
+The course of single jumps running west from the Tower zone's plaza, across a bar of spikes, up a diagonal of pads and twice around a pillar to the Summit. It lies too far from the Corridor to be reached by falling from it. Every step is a real jump checked by the physics tests. The last checkpoint touched is where the ball restarts.
+
+**Summit**:
+The top of the Parkour route's pillar. The Key floats there, and a board shows the run's time, its retries and the best time kept in the browser. A run starts when the ball first stands on the route and ends on the Summit; falling off the Summit drops the ball onto the Corridor's start.
 
 **Co-op zone**:
 A long island behind the Door on the Tower zone's plaza that shows two balls. A Gate wall stands down and a Bridge appears only while a ball rests on one of their Plates, so one visitor cannot cross alone.
 
 **Key**:
-The item hidden behind the site name in the List view. It appears as the ball pushes the name's letters away and is picked up on contact. It is remembered in the browser and shown beside the site name afterwards.
+The item that opens the Key door. One waits behind the site name in the List view, appearing as the ball pushes the name's letters away; another floats on the Summit. Either is picked up on contact, remembered in the browser and shown beside the site name afterwards.
 
 **Key door**:
 The Door at the end of the Corridor showing a keyhole. With the Key it opens onto the Well room; without it the leaf stays shut and solid, and the keyhole shakes when the ball touches it.

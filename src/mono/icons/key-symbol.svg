@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 14" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 柱顶的钥匙：圆环钥匙柄、杆和两个齿，和顶部栏里的钥匙同一个样子。线宽与方块的线相同。 -->
+  <path data-stroke-width="2.5" d="M1.5 7a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0"/>
+  <path data-stroke-width="2.5" d="M12.5 7H28.5M22.5 7v4.5M26.5 7v3.5"/>
+</svg>

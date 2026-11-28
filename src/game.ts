@@ -20,10 +20,11 @@ import { SpeechBubbles } from './speech';
 import { speechRange } from './presence-rules';
 import { entriesFor } from './content';
 import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenLevel, gardenSeat, inGarden, loopArrival, loopsToStart, mechanisms, portals,
-  roomAt, roomBlocks, sheets, solidBlocks, walkableBlocks, wellCenter, zoneEntry, type Mechanism, type Portal, type Sheet } from './world';
+  roomAt, roomBlocks, sheets, solidBlocks, summit, walkableBlocks, wellCenter, zoneEntry, type Mechanism, type Portal, type Sheet } from './world';
 import pairSymbol from './mono/icons/pair-symbol.svg?raw';
 import { Garden } from './garden';
 import { hasKey, showKeyInHeader } from './key';
+import { SummitRun } from './summit';
 import type { CheckpointMarker } from './mono/objects';
 import keyholeSymbol from './mono/icons/keyhole-symbol.svg?raw';
 
@@ -70,6 +71,7 @@ export class GameScene {
   private gardenGround!: THREE.Group;
   private readonly machines: { mechanism: Mechanism; objects: THREE.Group; marks: THREE.Mesh[]; colliders: Colliders | undefined }[] = [];
   private readonly checkpointMarkers: CheckpointMarker[] = [];
+  private summitRun!: SummitRun;
   private room = 'outside';
   private view: DoorView | undefined;
   private pending: THREE.Vector3 | undefined;
@@ -208,6 +210,8 @@ export class GameScene {
       const marker = this.visualBuilder.createCheckpoint(position);
       this.checkpointMarkers.push(marker); this.roomGroup(room).add(marker);
     }
+    this.summitRun = new SummitRun(this.visualBuilder);
+    this.roomGroup('outside').add(this.summitRun.group);
     // 合作区的机关：闸墙一开始立着，断桥一开始没有。踏板画成两层方框，踩住时里面一层消失。
     const coop = this.roomGroup('coop');
     for (const mechanism of mechanisms) {
@@ -412,7 +416,8 @@ export class GameScene {
     const previous = this.player.pos.clone();
     if (!this.physics.step(this.player, force)) this.resetPlayer();
     else if (loopsToStart(this.player.pos)) this.loopToStart();
-    else if (this.player.pos.y < fallLimit(this.player.pos)) this.resetPlayer();
+    // 站上柱顶以后，从柱顶跳下去和从广场掉下去一样，接回走廊上方。
+    else if (this.player.pos.y < fallLimit(this.player.pos)) { if (this.summitRun.finished) this.loopToStart(); else this.resetPlayer(); }
     else this.crossDoors(previous);
     this.room = roomAt(this.player.pos);
     this.wasMoving = input.lengthSq() > 0; this.localAvatar.position.copy(this.player.pos);
@@ -423,6 +428,7 @@ export class GameScene {
     }
     this.resolveAvatarOverlap();
     this.updateRespawn(); this.updateMechanisms(); this.updateDoors();
+    this.summitRun.step(this.player.pos, this.player.grounded);
     if (!this.speech.editing) this.checkArrival();
     const rounded = (value: number): number => Math.round(value * 10) / 10;
     this.presence.publish({ x: rounded(this.player.pos.x), y: rounded(this.player.pos.y), z: rounded(this.player.pos.z),
@@ -554,7 +560,11 @@ export class GameScene {
 
   private setJump(pressed: boolean): void { if (this.routePending) return; this.player.jump(pressed, this.jumpPressed); this.jumpPressed = pressed; }
   private resetInput(): void { this.keys.clear(); this.mobile?.reset(); this.canvasNavigation?.reset(); this.jumpPressed = this.wasMoving = this.automaticJump = false; this.player.jumpBuffer = 0; this.path = []; this.pending = undefined; }
-  private resetPlayer(): void { this.player.place(this.respawn); this.resetInput(); }
+  // 站上柱顶以后，重来回到柱顶。
+  private resetPlayer(): void {
+    this.summitRun.retry();
+    this.player.place(this.summitRun.finished ? summit : this.respawn); this.resetInput();
+  }
 
   // 球透过开着的门能看到的那一片：门所在的平面以外，并且夹在从球心穿过门洞两侧的两条视线之间。
   // 门开到多大，门洞就按多大算；球站在门框里时，门后的半边全部看得见。
@@ -608,7 +618,7 @@ export class GameScene {
     this.cameraAngle = THREE.MathUtils.damp(this.cameraAngle, this.targetCameraAngle, 18, delta);
     const animating = Boolean(this.arriving) || this.gardenActive || this.ripple.visible || this.lockedShake > 0 || this.flash > 0
       || Math.abs(this.cameraAngle - this.targetCameraAngle) > 1e-4 || this.checkpointMarkers.some((marker) => marker.animating)
-      || this.speech.active;
+      || this.speech.active || this.summitRun.animating;
     const state = this.renderState();
     if (!animating && state === this.renderedState) {
       this.controlPreview.update(this.camera, this.targetCameraAngle, delta, this.root.clientHeight);
@@ -616,6 +626,7 @@ export class GameScene {
       return;
     }
     this.renderedState = state;
+    this.summitRun.animate(delta, this.cameraAngle);
     const center = this.player.pos.clone().add(this.viewOffset);
     const eye = new THREE.Vector3(Math.sin(this.cameraAngle) * VIEWPORT.cameraDistance, VIEWPORT.cameraHeight, Math.cos(this.cameraAngle) * VIEWPORT.cameraDistance);
     this.camera.up.copy(up);

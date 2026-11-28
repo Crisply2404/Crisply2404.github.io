@@ -16,31 +16,68 @@ function slab(x0: number, x1: number, gy: number, z0: number, z1: number, skip: 
 // 球体站在某一格顶面时球心的位置；格坐标可以取半格，表示站在两格之间。
 export const standing = (gx: number, gy: number, gz: number): THREE.Vector3 => new THREE.Vector3(gx * 40, gy * 40 + 40.02, gz * 40);
 
-// 塔区：走廊起点后方正下方 50 格处的广场，广场上立着一座塔。从走廊起点向后跳下去就到这里。
-// 台阶绕着塔身转两圈升到塔顶，转到塔背面时要旋转镜头才看得见。它和走廊同属室外。
+// 塔区：走廊起点后方正下方 50 格处的广场。从走廊起点向后跳下去就到这里。广场西边是跑酷路线，
+// 一路往西、往北、往上，最后绕着一根柱子转两圈到柱顶；柱顶有钥匙门的钥匙，还记着这一趟的用时、重来次数和最好成绩。
+// 路线离走廊很远，从走廊跳下来最多到得了第一块台子，后面只能一步步跳上去。它和走廊同属室外。
 const plazaLevel = -50;
-const towerCenter = { gx: 0, gz: 12 };
-const towerHeight = 14;
-const towerTop = plazaLevel + towerHeight;
-// 塔身外一圈 16 格，从离默认镜头最近的角开始，先经过朝向镜头的一面。
+const P = plazaLevel;
+export const towerArrival = standing(0, P, 5);
+const plazaBlocks = slab(-5, 5, P, 3, 17);
+
+// parkourRoute 是一步步要到达的站脚点，按顺序排列；单元测试用真实物理检查每一步都跳得过去。
+const parkourBlocks: BlockData[] = [];
+export const parkourRoute: THREE.Vector3[] = [standing(-3, P, 10)];
+const add = (...blocks: BlockData[]): void => { parkourBlocks.push(...blocks); };
+const stop = (gx: number, h: number, gz: number): void => { parkourRoute.push(standing(gx, P + h, gz)); };
+
+// 第一段：越来越宽的空隙，最后两步还要往上跳。
+add(...slab(-8, -7, P, 9, 11)); stop(-7, 0, 10);
+add(standard(-11, P, 10)); stop(-11, 0, 10);
+add(standard(-15, P, 10)); stop(-15, 0, 10);
+add(standard(-17, P + 1, 10)); stop(-17, 1, 10);
+add(standard(-20, P + 2, 10)); stop(-20, 2, 10);
+add(...slab(-24, -22, P + 2, 9, 11)); stop(-22, 2, 10);
+
+// 第二段：一格宽的窄道上立着尖刺，尖刺之间只留一格站脚，站上去就得马上再跳。
+add(...slab(-35, -25, P + 2, 10, 10));
+add(spike(-27, P + 3, 10), spike(-28, P + 3, 10), spike(-30, P + 3, 10), spike(-32, P + 3, 10), spike(-33, P + 3, 10));
+stop(-26, 2, 10); stop(-29, 2, 10); stop(-31, 2, 10); stop(-34, 2, 10); stop(-35, 2, 10);
+add(...slab(-38, -36, P + 2, 9, 11)); stop(-37, 2, 10);
+
+// 第三段：往北斜着往上跳的单格台子，每一跳都隔着两格。
+add(standard(-37, P + 3, 6)); stop(-37, 3, 6);
+add(standard(-40, P + 3, 3)); stop(-40, 3, 3);
+add(standard(-41, P + 4, 0)); stop(-41, 4, 0);
+add(...slab(-42, -40, P + 5, -4, -3)); stop(-41, 5, -3);
+
+// 第四段：绕着 3×3 的柱子转两圈。柱子外面一圈 16 格，台子每隔三格一个，每一个比上一个高一层，
+// 从东南角开始先走朝着镜头的南面；转到柱子背面时要旋转镜头才看得见。
+const pillar = { gx: -45, gz: -7 };
 const ring: readonly [number, number][] = [[2, 2], [1, 2], [0, 2], [-1, 2], [-2, 2], [-2, 1], [-2, 0], [-2, -1],
   [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [2, -1], [2, 0], [2, 1]];
-// 每一圈 16 格的高度（相对广场），0 表示这一格没有台阶。
-const lapHeights = [
-  [1, 1, 2, 2, 3, 0, 4, 4, 5, 0, 5, 6, 6, 0, 7, 7],
-  [8, 0, 0, 8, 9, 9, 9, 0, 10, 0, 0, 11, 11, 0, 12, 13],
-];
-const towerBlocks: BlockData[] = [
-  ...slab(-5, 5, plazaLevel, 3, 17),
-  ...Array.from({ length: towerHeight }, (_, index) => slab(-1, 1, plazaLevel + 1 + index, 11, 13)).flat(),
-  ...lapHeights.flatMap((heights) => heights.flatMap((height, index) => height
-    ? [standard(towerCenter.gx + ring[index][0], plazaLevel + height, towerCenter.gz + ring[index][1])] : [])),
-  // 第一圈末尾向外伸出的平台，旗子立在它的正中。
-  standard(3, plazaLevel + 7, 12), standard(3, plazaLevel + 7, 13),
-  // 第二圈台阶上的尖刺，要跳过去。
-  spike(-2, plazaLevel + 10, 13),
-];
-export const towerArrival = standing(0, plazaLevel, 5);
+const summitLevel = 18;
+add(...Array.from({ length: summitLevel - 5 }, (_, index) => slab(pillar.gx - 1, pillar.gx + 1, P + 6 + index, pillar.gz - 1, pillar.gz + 1)).flat());
+// 转完第一圈停在南面正中：这一格往外加宽成 2×2 的台子，立一面旗子。
+const ringRest = 6;
+for (let step = 0; step < summitLevel - 6; step += 1) {
+  const [dx, dz] = ring[(step * 3) % ring.length];
+  const [gx, gz] = [pillar.gx + dx, pillar.gz + dz];
+  if (step === ringRest) {
+    add(...slab(gx, gx + 1, P + 6 + step, gz, gz + 1));
+    stop(gx + 0.5, 6 + step, gz + 0.5);
+  } else {
+    add(standard(gx, P + 6 + step, gz));
+    stop(gx, 6 + step, gz);
+  }
+}
+const ringRestCell = ring[(ringRest * 3) % ring.length];
+const ringCheckpoint = standing(pillar.gx + ringRestCell[0] + 0.5, P + 6 + ringRest, pillar.gz + ringRestCell[1] + 0.5);
+// 柱顶：3×3 的平台，钥匙浮在正中，这一趟的记录立在西北边，正对着默认镜头。
+stop(pillar.gx + 1, summitLevel, pillar.gz + 1);
+export const summit = standing(pillar.gx, P + summitLevel, pillar.gz);
+export const onSummit = (position: THREE.Vector3): boolean => Math.abs(position.y - summit.y) < 4
+  && Math.abs(position.x - summit.x) < 62 && Math.abs(position.z - summit.z) < 62;
+const towerBlocks = [...plazaBlocks, ...parkourBlocks];
 
 // 合作区：一条沿中轴排开的长岛。闸墙挡在两个院子之间，断桥只在有球踩着踏板时出现，一个人过不去。
 const coopX = -80;
@@ -118,8 +155,10 @@ export const roomBlocks: ReadonlyMap<string, readonly (readonly BlockData[])[]> 
 
 // 检查点的旗子立在平台正中，底座的方框四周留有空地。
 export const checkpoints: readonly { room: string; position: THREE.Vector3 }[] = [
-  { room: 'outside', position: standing(2.5, plazaLevel + 7, 12.5) },
-  { room: 'outside', position: standing(0, towerTop, 12) },
+  { room: 'outside', position: standing(-23, P + 2, 10) },
+  { room: 'outside', position: standing(-37, P + 2, 10) },
+  { room: 'outside', position: standing(-41, P + 5, -3.5) },
+  { room: 'outside', position: ringCheckpoint },
   { room: 'coop', position: standing(coopX, 0, -35) },
 ];
 
@@ -127,10 +166,13 @@ export const checkpoints: readonly { room: string; position: THREE.Vector3 }[] =
 interface Zone { room: string; min: THREE.Vector3; max: THREE.Vector3; entry: THREE.Vector3 }
 const zone = (room: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, entry: THREE.Vector3): Zone => ({
   room, min: new THREE.Vector3(x0 * 40 - 20, y0 * 40 - 20, z0 * 40 - 20), max: new THREE.Vector3(x1 * 40 + 20, y1 * 40 + 60, z1 * 40 + 20), entry });
-const towerZone = zone('outside', -5, 5, plazaLevel, towerTop + 4, 3, 17, towerArrival);
+const towerZone = zone('outside', -5, 5, plazaLevel, plazaLevel + 4, 3, 17, towerArrival);
+// 跑酷路线所在的范围。在这里掉下去，回到最后碰到的旗子；还没碰到旗子时回到第一块台子前面的广场边。
+export const parkourZone = zone('outside', -48, -6, plazaLevel, plazaLevel + summitLevel + 4, -10, 11, standing(-4, P, 10));
 const gardenZone = zone('garden', 55, 66, gardenLevel, gardenLevel + 8, -6, 5, gardenArrival);
 const zones: readonly Zone[] = [
   { room: 'outside', min: new THREE.Vector3(-100, 0, corridorEndZ), max: new THREE.Vector3(100, 200, corridorStartZ), entry: spawn },
+  parkourZone,
   towerZone,
   zone('coop', coopX - 6, coopX + 6, 0, 5, -37, 4, standing(coopX, 0, 2)),
   zone('well', 57, 63, 0, 5, -6, 2, standing(60, 0, 1)),
@@ -148,7 +190,11 @@ export const zoneEntry = (position: THREE.Vector3): THREE.Vector3 | undefined =>
 // 球所在的房间。各个房间的坐标互不重叠，所以只看位置就能确定；不在任何区域里时算室外。
 export const roomAt = (position: THREE.Vector3): string => zones.find((candidate) => candidate.room !== 'outside'
   && inside(candidate, position, 60) && position.y >= candidate.min.y - 1200 && position.y <= candidate.max.y + 200)?.room ?? 'outside';
+export const inParkour = (position: THREE.Vector3): boolean => inside(parkourZone, position, 120) && position.y > plazaLevel * 40 - 400;
+// 站在跑酷路线上：广场以西、广场高度以上。计时从踏上这里开始。
+export const onCourse = (position: THREE.Vector3): boolean => inside(parkourZone, position) && position.y > plazaLevel * 40;
 export function fallLimit(position: THREE.Vector3): number {
+  if (inParkour(position)) return plazaLevel * 40 - 300;
   // 已经在塔区广场或花园的高度附近时，掉出去的球一直往下掉，直到接回走廊上方。
   for (const [candidate, level] of [[towerZone, plazaLevel], [gardenZone, gardenLevel]] as const) {
     if (position.y < level * 40 + 800 && position.y > level * 40 - 2100 && inside(candidate, position, 2000)) return level * 40 - 2100;
@@ -162,7 +208,7 @@ export const inGarden = (position: THREE.Vector3): boolean =>
 // 从塔区广场或花园掉下去，会从走廊起点的上方掉回来：世界在竖直方向上首尾相接。
 export const loopArrival = new THREE.Vector3(spawn.x, spawn.y + 600, spawn.z);
 export const loopsToStart = (position: THREE.Vector3): boolean =>
-  (inside(towerZone, position, 2000) && position.y < plazaLevel * 40 - 260 && position.y > plazaLevel * 40 - 2000)
+  (!inParkour(position) && inside(towerZone, position, 2000) && position.y < plazaLevel * 40 - 260 && position.y > plazaLevel * 40 - 2000)
   || (inside(gardenZone, position, 2000) && position.y < gardenLevel * 40 - 260);
 
 export const walkableBlocks: readonly BlockData[] = [...[...roomBlocks.values()].flat(2), ...gardenFloor, ...gardenSeat];

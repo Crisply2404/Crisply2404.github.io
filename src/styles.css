@@ -884,3 +884,41 @@ a {
   }
 }
 
+/* 游戏形态里换地方和掉进井里时盖在画面上的一层颜色。 */
+.scene-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  opacity: 0;
+  background: #000;
+  pointer-events: none;
+}
+
+/* 捡到的钥匙：顶部栏里站点名称旁边的小图标，和藏在站点名称后面的那一把。 */
+.key-item {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 auto 0 10px;
+  color: #fff;
+}
+
+.game-header .key-item {
+  margin: 0;
+  color: #8c8c8c;
+}
+
+.key-icon {
+  width: 26px;
+  height: 12px;
+}
+
+.hidden-key {
+  position: fixed;
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+

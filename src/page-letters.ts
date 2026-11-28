@@ -110,6 +110,16 @@ export class PageLetters {
     });
   }
 
+  // 某个元素里的文字离开原位的平均距离，单位是像素。
+  public displacement(source: HTMLElement): number {
+    const letters = this.letters.filter((letter) => source.contains(letter.range.startContainer));
+    if (!letters.length) return 0;
+    return letters.reduce((sum, { body, origin }) => {
+      const position = body.translation();
+      return sum + Math.hypot(position.x - origin.x, position.y - origin.y);
+    }, 0) / letters.length;
+  }
+
   public get bottom(): number {
     return this.letters.reduce((height, letter) => letter.section?.inert || letter.element.classList.contains('page-header-letter')
       ? height : Math.max(height, letter.body.translation().y + letter.height), 0);

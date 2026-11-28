@@ -129,8 +129,12 @@ export class SafetyNavigationGraph {
     // 每条支撑线与方块顶部的交集覆盖整个路径区间。
     for (const dx of [-20, 0, 20]) for (const dz of [-20, 0, 20]) {
       const intervals: [number, number][] = [];
+      const minX = Math.min(start.x, end.x) + dx - 20.001, maxX = Math.max(start.x, end.x) + dx + 20.001;
+      const minZ = Math.min(start.z, end.z) + dz - 20.001, maxZ = Math.max(start.z, end.z) + dz + 20.001;
       for (const block of this.surfaces) {
         if (Math.abs(start.y - (block.gy * 40 + 40.02)) > 0.1) continue;
+        // 这条支撑线经过的范围以外的方块不参与计算。
+        if (block.gx * 40 < minX || block.gx * 40 > maxX || block.gz * 40 < minZ || block.gz * 40 > maxZ) continue;
         let from = 0, to = 1;
         for (const [origin, delta, center] of [[start.x + dx, end.x - start.x, block.gx * 40], [start.z + dz, end.z - start.z, block.gz * 40]]) {
           if (Math.abs(delta) < 0.000001) {

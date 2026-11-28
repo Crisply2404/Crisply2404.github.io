@@ -41,7 +41,12 @@ export class PhysicsEngine {
   private readonly rotation = { x: 0, y: 0, z: 0, w: 1 };
 
   public constructor(blocks: readonly BlockData[]) {
-    for (const block of blocks) {
+    this.addBlocks(blocks);
+  }
+
+  // 运行中加入的方块（例如合作区的闸墙）；返回值交给 removeBlocks 撤掉。
+  public addBlocks(blocks: readonly BlockData[]): RAPIER.Collider[] {
+    const colliders = blocks.map((block) => {
       let descriptor: RAPIER.ColliderDesc;
       if (block.type === 'spike') {
         const hull = RAPIER.ColliderDesc.convexHull(new Float32Array([-20, -20, -20, 20, -20, -20, -20, -20, 20, 20, -20, 20, 0, 20, 0]));
@@ -51,6 +56,16 @@ export class PhysicsEngine {
       descriptor.setTranslation(block.gx * 40, block.gy * 40, block.gz * 40);
       const collider = this.world.createCollider(descriptor);
       if (block.type === 'spike') this.hazards.add(collider.handle);
+      return collider;
+    });
+    this.world.step();
+    return colliders;
+  }
+
+  public removeBlocks(colliders: readonly RAPIER.Collider[]): void {
+    for (const collider of colliders) {
+      this.hazards.delete(collider.handle);
+      this.world.removeCollider(collider, false);
     }
     this.world.step();
   }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PresenceClient } from './presence';
-import { corridorBlocks, corridorEndZ, corridorStartZ, doors, doorPosition, fixedStep, playerRadius, spawn } from './sceneConfig';
+import { corridorEndZ, corridorStartZ, doors, doorPosition, fixedStep, playerRadius, spawn } from './sceneConfig';
 import type { AvatarState, DoorConfig } from './types';
 import { CONFIG, VIEWPORT, controlModeOrder, movementDirection, type WasdOrientation } from './mono/config';
 import { VisualBuilder } from './mono/objects';
@@ -16,9 +16,17 @@ import { NavigationRipple } from './mono/navigation-ripple';
 import { CanvasNavigation, type ViewGesture } from './mono/canvas-navigation';
 import { SpeechBubbles } from './speech';
 import { speechRange } from './presence-rules';
+import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenSeat, gateBlocks, inGarden, lockedDoor, monoBlocks, passages, plates,
+  solidBlocks, walkableBlocks, wellArrival, wellCenter } from './world';
+import { Garden } from './garden';
+import { hasKey, showKeyInHeader } from './key';
+import type { CheckpointMarker } from './mono/objects';
+import keyholeSymbol from './mono/icons/keyhole-symbol.svg?raw';
 
 type KeyName = 'w' | 'a' | 's' | 'd' | 'q' | 'e' | 'r' | ' ';
 interface RemoteAvatar { target: AvatarState; object: THREE.Group; heightLine: HeightLine }
+// 井里下落时画面变白再变回来的高度区间：在最白的时候换成花园的画面。
+const whiteStart = -200, whiteFull = -700, whiteEnd = gardenArrival.y + 140;
 
 export class GameScene {
   private readonly root: HTMLElement;
@@ -35,12 +43,25 @@ export class GameScene {
   private readonly listenerAbort = new AbortController();
   private readonly presence: PresenceClient;
   private readonly speech: SpeechBubbles;
-  private readonly blocks = corridorBlocks();
+  private readonly blocks = walkableBlocks;
   private readonly navigation = new SafetyNavigationGraph(this.blocks);
-  private readonly physics = new PhysicsEngine(this.blocks);
+  private readonly physics = new PhysicsEngine(solidBlocks);
   private readonly player = new PlayerState();
   private readonly ripple = new NavigationRipple(this.blocks);
   private floorObjects!: THREE.Group;
+  private gardenGround!: THREE.Group;
+  private gateObjects!: THREE.Group;
+  private gateColliders: ReturnType<PhysicsEngine['addBlocks']> | undefined;
+  private readonly plateMarks: THREE.Mesh[] = [];
+  private readonly checkpointMarkers: CheckpointMarker[] = [];
+  private lockedSymbol!: THREE.Object3D;
+  private lockedShake = 0;
+  private readonly garden: Garden;
+  private gardenActive = false;
+  private readonly overlay = document.createElement('div');
+  private flash = 0;
+  private flashWhite = false;
+  private respawn = spawn;
   private readonly mobile: MobileControls;
   private readonly controlPreview: ControlPreview;
   private readonly controlTutorial: ControlTutorial;
@@ -65,6 +86,9 @@ export class GameScene {
     this.root = root; this.onRoute = onRoute;
     this.canvas = document.createElement('canvas'); this.canvas.className = 'scene-canvas'; this.root.append(this.canvas);
     this.rendering = new MonoRenderer(this.canvas); this.visualBuilder = new VisualBuilder(this.rendering);
+    this.garden = new Garden(this.rendering.renderer);
+    this.overlay.className = 'scene-overlay'; this.root.append(this.overlay);
+    showKeyInHeader();
     this.localAvatar = this.visualBuilder.createPlayerMesh();
     this.localHeightLine = new HeightLine(this.visualBuilder, this.blocks); this.localAvatar.add(this.localHeightLine);
     this.camera.zoom = this.touchView ? 1.5 : 1;
@@ -93,7 +117,8 @@ export class GameScene {
   public destroy(): void {
     this.destroyed = true; this.listenerAbort.abort(); this.presence.destroy(); window.cancelAnimationFrame(this.animationFrame);
     this.mobile.dispose(); this.canvasNavigation.dispose(); this.controlPreview.dispose(); this.controlTutorial.dispose(); this.physics.dispose();
-    this.speech.destroy();
+    this.speech.destroy(); this.garden.dispose();
+    for (const object of [this.gardenGround, this.gateObjects]) object.traverse((child) => { if (child instanceof THREE.Mesh) child.geometry.dispose(); });
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose();
@@ -111,13 +136,39 @@ export class GameScene {
   };
 
   private buildScene(): void {
-    this.floorObjects = this.visualBuilder.createLevelMesh(this.blocks);
+    this.floorObjects = this.visualBuilder.createLevelMesh(monoBlocks);
     this.scene.add(this.floorObjects, this.ripple);
+    // 花园的地面由花园自己绘制，这份方块只用来接收点击。
+    this.gardenGround = this.visualBuilder.createLevelMesh([...gardenFloor, ...gardenSeat]);
+    this.gardenGround.updateMatrixWorld(true);
     for (const door of doors) this.addDoor(door);
-    const exit = this.visualBuilder.createSiteGate(new THREE.Vector3(0, 40.02, corridorEndZ + 20));
-    exit.rotation.y = 0;
-    exit.name = 'CorridorExit';
-    this.scene.add(exit);
+    // 走廊尽头是钥匙门，门内画着钥匙孔。
+    const locked = this.visualBuilder.createSiteGate(lockedDoor, 0, { symbol: keyholeSymbol, extent: 34 });
+    locked.name = 'LockedDoor';
+    this.lockedSymbol = locked.getObjectByName('DoorSymbol')!;
+    this.scene.add(locked);
+    // 同一页面内的门沿用原游戏的出口门；花园里的门由花园绘制。
+    for (const passage of passages) {
+      if (passage.garden) continue;
+      const gate = this.visualBuilder.createSiteGate(passage.position, passage.angle);
+      gate.name = 'Passage';
+      this.scene.add(gate);
+    }
+    for (const position of checkpoints) {
+      const marker = this.visualBuilder.createCheckpoint(position);
+      this.checkpointMarkers.push(marker); this.scene.add(marker);
+    }
+    // 闸墙平时立着，有球踩住踏板时撤掉。
+    this.gateObjects = this.visualBuilder.createLevelMesh(gateBlocks);
+    this.gateColliders = this.physics.addBlocks(gateBlocks);
+    this.scene.add(this.gateObjects);
+    for (const plate of plates) {
+      const corners = [[-14, -14], [14, -14], [14, 14], [-14, 14]].map(([x, z]) => new THREE.Vector3(plate.x + x, plate.y - playerRadius + 0.8, plate.z + z));
+      const inner = [[-7, -7], [7, -7], [7, 7], [-7, 7]].map(([x, z]) => new THREE.Vector3(plate.x + x, plate.y - playerRadius + 0.8, plate.z + z));
+      this.scene.add(this.visualBuilder.createStroke(corners.map((point, index) => [point, corners[(index + 1) % 4]])));
+      const mark = this.visualBuilder.createStroke(inner.map((point, index) => [point, inner[(index + 1) % 4]]));
+      this.plateMarks.push(mark); this.scene.add(mark);
+    }
     this.localAvatar.position.copy(spawn); this.scene.add(this.localAvatar);
     this.player.place(spawn);
   }
@@ -177,7 +228,7 @@ export class GameScene {
       if (point.distanceTo(new THREE.Vector2(x, y)) <= radius) { this.speech.open(); this.updateSpeech(); return; }
     }
     const raycaster = this.screenRay(point);
-    const hit = raycaster.intersectObject(this.floorObjects.getObjectByName('BlackBlocks')!, false)[0];
+    const hit = raycaster.intersectObject((this.gardenActive ? this.gardenGround : this.floorObjects).getObjectByName('BlackBlocks')!, false)[0];
     if (!hit || !hit.face || hit.face.normal.y < 0.99) return;
     const target = hit.point.clone();
     target.y += playerRadius + 0.02;
@@ -255,10 +306,11 @@ export class GameScene {
         force.set(x, 0, z).normalize().multiplyScalar(CONFIG.moveSpeed);
       }
     }
-    if (!this.physics.step(this.player, force) || this.player.pos.y < spawn.y - 300) this.resetPlayer();
+    if (!this.physics.step(this.player, force) || this.player.pos.y < fallLimit(this.player.pos)) this.resetPlayer();
     this.wasMoving = input.lengthSq() > 0; this.localAvatar.position.copy(this.player.pos);
     for (const remote of this.remoteAvatars.values()) remote.object.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), 0.22);
     this.resolveAvatarOverlap();
+    this.updateRespawn(); this.updateGate();
     if (!this.speech.editing) this.checkDestinations();
     const rounded = (value: number): number => Math.round(value * 10) / 10;
     this.presence.publish({ x: rounded(this.player.pos.x), y: rounded(this.player.pos.y), z: rounded(this.player.pos.z),
@@ -272,7 +324,8 @@ export class GameScene {
       if (distance < playerRadius * 2) {
         if (distance < 0.01) delta.set(this.presence.identity < remote.target.id ? -1 : 1, 0, 0); else delta.divideScalar(distance);
         const candidate = remotePosition.clone().addScaledVector(delta, playerRadius * 2 + 0.02);
-        if (candidate.x >= -80 && candidate.x <= 80 && candidate.z >= corridorEndZ + 20 && candidate.z <= corridorStartZ - 20) {
+        // 只把球推到下方有完整支撑的位置。
+        if (this.navigation.isSafe(new THREE.Vector3(candidate.x, this.player.pos.y, candidate.z))) {
           this.player.pos.copy(candidate);
           if (this.player.vel.dot(delta) < 0) this.player.vel.addScaledVector(delta, -this.player.vel.dot(delta));
         }
@@ -295,11 +348,52 @@ export class GameScene {
         return;
       }
     }
+    for (const passage of passages) if (this.atDestination(passage.position)) { this.teleport(passage.target); return; }
+    if (this.atDestination(lockedDoor)) {
+      if (hasKey()) this.teleport(wellArrival);
+      else if (this.lockedShake <= 0) this.lockedShake = 0.45;
+    }
+  }
+
+  // 同一页面内换地方：球直接出现在目标位置，画面从黑色淡入。
+  private teleport(target: THREE.Vector3): void {
+    this.player.place(target); this.resetInput(); this.viewOffset.set(0, 0, 0);
+    this.localAvatar.position.copy(target);
+    this.flash = 1; this.flashWhite = this.gardenActive;
+  }
+
+  // 重来的位置：走廊上是起点，跑酷区是最后碰到的旗子，井房和花园是各自的入口。
+  private updateRespawn(): void {
+    const position = this.player.pos;
+    if (this.player.grounded) {
+      if (inGarden(position)) this.respawn = gardenArrival;
+      else if (Math.abs(position.x - wellCenter.x) < 260) this.respawn = wellArrival;
+      else if (Math.abs(position.y - spawn.y) < 1 && Math.abs(position.x) <= 100 && position.z <= corridorStartZ && position.z >= corridorEndZ) this.respawn = spawn;
+      for (const checkpoint of checkpoints) if (position.distanceTo(checkpoint) < 30) this.respawn = checkpoint;
+    }
+    this.checkpointMarkers.forEach((marker, index) => marker.setActive(this.respawn === checkpoints[index]));
+  }
+
+  // 任何一颗球踩住任意一块踏板，闸墙就撤掉；球都离开以后闸墙立回去。访客的位置来自 presence，每个浏览器各自计算。
+  private updateGate(): void {
+    const balls = [this.player.pos, ...[...this.remoteAvatars.values()].map(({ target }) => new THREE.Vector3(target.x, target.y, target.z))];
+    const pressed = plates.map((plate) => balls.some((ball) => Math.abs(ball.y - plate.y) < 6 && Math.hypot(ball.x - plate.x, ball.z - plate.z) < 26));
+    this.plateMarks.forEach((mark, index) => { mark.visible = !pressed[index]; });
+    const open = pressed.some(Boolean);
+    if (open && this.gateColliders) {
+      this.physics.removeBlocks(this.gateColliders); this.gateColliders = undefined;
+    } else if (!open && !this.gateColliders) {
+      // 自己的球还在闸墙的位置时先不立回去，免得把球卡在墙里。
+      const inside = gateBlocks.some((block) => Math.abs(this.player.pos.x - block.gx * 40) < 42 && Math.abs(this.player.pos.z - block.gz * 40) < 42
+        && Math.abs(this.player.pos.y - block.gy * 40) < 42);
+      if (!inside) this.gateColliders = this.physics.addBlocks(gateBlocks);
+    }
+    this.gateObjects.visible = Boolean(this.gateColliders);
   }
 
   private setJump(pressed: boolean): void { if (this.routePending) return; this.player.jump(pressed, this.jumpPressed); this.jumpPressed = pressed; }
   private resetInput(): void { this.keys.clear(); this.mobile?.reset(); this.canvasNavigation?.reset(); this.jumpPressed = this.wasMoving = this.automaticJump = false; this.player.jumpBuffer = 0; this.path = []; }
-  private resetPlayer(): void { this.player.place(spawn); this.resetInput(); }
+  private resetPlayer(): void { this.player.place(this.respawn); this.resetInput(); }
 
   private render(delta: number): void {
     this.cameraAngle = THREE.MathUtils.damp(this.cameraAngle, this.targetCameraAngle, 18, delta);
@@ -309,8 +403,31 @@ export class GameScene {
     this.localHeightLine.update(); for (const remote of this.remoteAvatars.values()) remote.heightLine.update();
     this.camera.updateMatrixWorld();
     this.keepPlayerVisible();
-    this.ripple.update(delta); this.scene.updateMatrixWorld(true);
-    this.rendering.render(this.scene, this.camera);
+    this.ripple.update(delta);
+    this.lockedShake = Math.max(0, this.lockedShake - delta);
+    this.lockedSymbol.position.x = Math.sin(this.lockedShake * 60) * 2.2 * this.lockedShake / 0.45;
+    const avatars = [this.localAvatar, ...[...this.remoteAvatars.values()].map((remote) => remote.object)];
+    for (const marker of this.checkpointMarkers) marker.update(this.camera, avatars, delta, this.root.clientHeight);
+    this.scene.updateMatrixWorld(true);
+    // 掉进井里以后画面变白，在最白的时候换成花园的画面，快到地面时再清晰起来。
+    const position = this.player.pos;
+    const inColumn = Math.abs(position.x - wellCenter.x) < 260 && Math.abs(position.z - wellCenter.z) < 260;
+    const garden = inColumn && position.y < whiteFull;
+    if (garden !== this.gardenActive) {
+      this.gardenActive = garden;
+      this.rendering.renderer.outputColorSpace = garden ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
+    }
+    const white = !inColumn ? 0 : position.y > whiteFull
+      ? THREE.MathUtils.clamp((whiteStart - position.y) / (whiteStart - whiteFull), 0, 1)
+      : THREE.MathUtils.clamp((position.y - whiteEnd) / 300, 0, 1);
+    this.flash = Math.max(0, this.flash - delta / 0.4);
+    this.overlay.style.background = white > 0 || this.flashWhite ? '#fff' : '#000';
+    this.overlay.style.opacity = String(Math.max(white, this.flash));
+    if (this.gardenActive) {
+      const balls = [{ id: this.presence.identity, position, local: true }];
+      for (const [id, remote] of this.remoteAvatars) if (inGarden(remote.object.position)) balls.push({ id, position: remote.object.position, local: false });
+      this.garden.render(this.camera, balls, delta);
+    } else this.rendering.render(this.scene, this.camera);
     this.controlPreview.update(this.camera, this.targetCameraAngle, delta, this.root.clientHeight);
     this.controlTutorial.update(delta, this.orientation);
     this.updateSpeech();

@@ -7,6 +7,7 @@ import { PlayerState } from './mono/physics';
 import { PageLetters } from './page-letters';
 import { readPagePlayState, savePagePlayState } from './page-play-state';
 import { pointerPosition } from './pointer-position';
+import { HiddenKey, hasKey, showKeyInHeader } from './key';
 export { pagePhysicsReady } from './page-letters';
 
 export class EntranceBall {
@@ -26,6 +27,8 @@ export class EntranceBall {
   private readonly shell: HTMLElement;
   private readonly rows: HTMLElement[];
   private touchDrag: { id: number; offset: THREE.Vector2 } | undefined;
+  private hiddenKey: HiddenKey | undefined;
+  private titleElement: HTMLElement | undefined;
   private readonly keys = new Set<string>();
   private readonly player = new PlayerState();
   private readonly position = this.player.pos;
@@ -106,6 +109,9 @@ export class EntranceBall {
     this.letters = new PageLetters(this.shell, saved?.letters, (element) => {
       if (this.rows.includes(element)) this.selectRow(element);
     });
+    const title = this.shell.querySelector<HTMLElement>('.site-header .site-title');
+    if (root.matches('.entrance-list') && title && !hasKey()) { this.hiddenKey = new HiddenKey(title); this.titleElement = title; }
+    showKeyInHeader();
     if (saved) { this.screenOffset.set(saved.ball.x, saved.ball.y); this.displaced = true; this.placeBall(); }
     this.resizeObserver.observe(root);
     this.updateWorkGuide();
@@ -135,7 +141,7 @@ export class EntranceBall {
     this.listeners.abort();
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver.disconnect();
-    this.letters.destroy();
+    this.letters.destroy(); this.hiddenKey?.destroy();
     const geometries = new Set<THREE.BufferGeometry>();
     this.scene.traverse((object) => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); });
     for (const geometry of geometries) geometry.dispose();
@@ -290,6 +296,7 @@ export class EntranceBall {
     if (this.displaced) this.placeBall();
     this.collideCursor();
     this.letters.step(this.documentCenter(), this.brokenAt === undefined);
+    if (this.hiddenKey && this.titleElement) this.hiddenKey.update(this.letters.displacement(this.titleElement), this.ballCenter());
     const requiredHeight = Math.ceil(Math.max(innerHeight, this.documentCenter().y + 48, this.letters.bottom + 48));
     if (requiredHeight > this.shell.offsetHeight) this.shell.style.minHeight = `${requiredHeight}px`;
   }

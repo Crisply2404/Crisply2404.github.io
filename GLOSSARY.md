@@ -55,6 +55,29 @@ _Avoid_: user avatar, profile ball
 A vertical line of short dashes connecting an airborne Game view ball's center to the top of the first standard block below it. It appears only while the ball's lowest point is more than 1 world unit above that surface, so grounded balls look unchanged. Dashes and gaps each span 6 world units along the vertical, including round caps, and are counted upward from the surface. It uses the screen-space stroke and depth rules, hides with its ball behind a Door, and applies to the local ball, Visitor balls and the Control tutorial's demonstration balls.
 _Avoid_: shadow, ground marker
 
+**Passage**:
+A Door that moves the ball to another place on the same page without changing the address. It uses the original exit gate and fades the view in from black.
+_Avoid_: portal, teleporter
+
+**Parkour area**:
+The climbing course off the left side of the Corridor, built from standard blocks, spikes and checkpoints. The last checkpoint touched is where the ball restarts.
+
+**Co-op yard**:
+The yard off the left side of the Corridor divided by a Gate wall. The Gate wall stands down while any ball rests on either Plate, so one visitor cannot pass alone. The Parkour area overlooks its far side, which lets a skilled visitor drop in without a partner.
+
+**Key**:
+The item hidden behind the site name in the List view. It appears as the ball pushes the name's letters away and is picked up on contact. It is remembered in the browser and shown beside the site name afterwards.
+
+**Key door**:
+The Door at the end of the Corridor showing a keyhole. With the Key it is a Passage to the Well room; without it the keyhole only shakes.
+
+**Well room**:
+A distant platform with a hole in its middle, reachable only through the Key door. The Height line under a ball above the hole is the only hint that something lies below.
+
+**Secret garden**:
+The room far below the Well room, and the only place drawn in Frutiger Aero instead of the MONO TOWER object model: grass floor, glossy white walls, two windows with curtains, sunlight and bubbles. Balls keep their size and physics and are drawn as glass marbles. The view whites out during the fall and clears on arrival.
+_Avoid_: garden level, bonus room
+
 **Speech bubble**:
 A temporary message or message editor directly above its visitor ball. Only nearby visitors receive the message. New messages appear below earlier messages, which move upward smoothly. Each message expires independently. The editor opens and closes with an animated change in size and visibility; pressing outside it cancels the draft.
 

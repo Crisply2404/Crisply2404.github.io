@@ -9,7 +9,6 @@ import transparentExitSign from './icons/exit_sign.svg';
 import font32 from './assets/font-32-0.png';
 import font64 from './assets/font-64-0.png';
 import fontMetrics from './assets/font-metrics.json';
-import { doorTitleBaseline, doorTitleSegments } from './door-title';
 
 const flagCorners = [new THREE.Vector3(0, 30, 0), new THREE.Vector3(17, 25, 0), new THREE.Vector3(0, 19, 0)];
 
@@ -153,7 +152,6 @@ export class VisualBuilder {
     leaf.add(edge);
     group.add(leaf, this.createGateFrame());
     if (graphics) {
-      if (graphics.title) group.add(this.createDoorTitle(graphics.title));
       const symbol = this.createDoorGraphic(graphics.symbol, graphics.extent ?? 38);
       symbol.name = 'DoorSymbol'; symbol.position.set(29, 36, 0);
       leaf.add(symbol);
@@ -165,21 +163,6 @@ export class VisualBuilder {
       group.add(face);
     }
     return group;
-  }
-
-  private createDoorTitle(text: string): THREE.Mesh {
-    const title = this.createStroke(doorTitleSegments(text));
-    title.name = 'DoorTitle'; title.material = this.rendering.doorTitle;
-    title.position.y = doorTitleBaseline;
-    const cameraPosition = new THREE.Vector3();
-    const inverseGate = new THREE.Matrix4();
-    title.onBeforeRender = (_renderer, _scene, camera): void => {
-      camera.getWorldPosition(cameraPosition).applyMatrix4(inverseGate.copy(title.parent!.matrixWorld).invert());
-      // 同一份名称沿门平面水平转向，从门的背面看也保持正常阅读方向。
-      title.scale.x = cameraPosition.z < 0 ? -1 : 1;
-      title.updateMatrix(); title.updateWorldMatrix(false, false);
-    };
-    return title;
   }
 
   // 把 SVG 里的线条画成一组屏幕空间线条：位于本地 XY 平面，居中，最长边为 extent。

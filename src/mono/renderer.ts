@@ -40,7 +40,7 @@ export class MonoRenderer {
   public readonly playerOutline: THREE.ShaderMaterial;
   public readonly gatePanel: THREE.ShaderMaterial;
   public readonly sitePanel: THREE.ShaderMaterial;
-  public readonly doorTitle: THREE.ShaderMaterial;
+  public readonly fineStroke: THREE.ShaderMaterial;
   public readonly black: THREE.ShaderMaterial;
   private readonly doorSymbols = new Map<number, THREE.ShaderMaterial>();
   private readonly clipPlanes = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()];
@@ -72,7 +72,8 @@ export class MonoRenderer {
       'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }',
     );
-    this.doorTitle = this.shader(strokeVertex, include(strokeFragment, coverage), { stroke_width: { value: 1.5 } });
+    // 和门内图形一样 1.5 宽的线条，用来画视线引导的虚线。
+    this.fineStroke = this.shader(strokeVertex, include(strokeFragment, coverage), { stroke_width: { value: 1.5 } });
     // 方块和尖刺的黑色表面，支持成批绘制的方块。
     this.black = this.shader(
       `varying vec3 clip_world;

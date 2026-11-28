@@ -196,7 +196,7 @@ export class GameScene {
       const dashes: Segment[] = [];
       for (let start = 10; start < 480; start += 18) dashes.push([new THREE.Vector3(start, 0, 0), new THREE.Vector3(start + 9, 0, 0)]);
       const guide = this.visualBuilder.createStroke(dashes);
-      guide.material = this.rendering.doorTitle;
+      guide.material = this.rendering.fineStroke;
       guide.name = 'SightGuide'; guide.visible = false;
       this.sightGuides.push(guide); this.scene.add(guide);
     }

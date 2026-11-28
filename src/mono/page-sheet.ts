@@ -31,7 +31,7 @@ export function createPageSheet(builder: VisualBuilder, origin: THREE.Vector3, f
       [new THREE.Vector3(-72, height(108 + index * 30), 0), new THREE.Vector3(8 + (index * 37) % 60, height(108 + index * 30), 0)]);
     if (lines.length) {
       const list = builder.createStroke(lines);
-      list.material = builder.rendering.doorTitle;
+      list.material = builder.rendering.fineStroke;
       sheet.add(list);
     }
   } else {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PresenceClient } from './presence';
-import { corridorEndZ, corridorStartZ, doors, doorPosition, fixedStep, playerRadius, spawn } from './sceneConfig';
+import { doors, doorPosition, fixedStep, playerRadius, spawn } from './sceneConfig';
 import type { AvatarState, DoorConfig } from './types';
 import { CONFIG, VIEWPORT, controlModeOrder, movementDirection, type WasdOrientation } from './mono/config';
 import { VisualBuilder } from './mono/objects';
@@ -16,8 +16,9 @@ import { NavigationRipple } from './mono/navigation-ripple';
 import { CanvasNavigation, type ViewGesture } from './mono/canvas-navigation';
 import { SpeechBubbles } from './speech';
 import { speechRange } from './presence-rules';
-import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenSeat, gateBlocks, inGarden, lockedDoor, monoBlocks, passages, plates,
-  solidBlocks, walkableBlocks, wellArrival, wellCenter } from './world';
+import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenSeat, inGarden, lockedDoor, mechanisms, monoBlocks, passages,
+  solidBlocks, walkableBlocks, wellArrival, wellCenter, zoneEntry, type Mechanism } from './world';
+import pairSymbol from './mono/icons/pair-symbol.svg?raw';
 import { Garden } from './garden';
 import { hasKey, showKeyInHeader } from './key';
 import type { CheckpointMarker } from './mono/objects';
@@ -50,9 +51,8 @@ export class GameScene {
   private readonly ripple = new NavigationRipple(this.blocks);
   private floorObjects!: THREE.Group;
   private gardenGround!: THREE.Group;
-  private gateObjects!: THREE.Group;
-  private gateColliders: ReturnType<PhysicsEngine['addBlocks']> | undefined;
-  private readonly plateMarks: THREE.Mesh[] = [];
+  private readonly machines: { mechanism: Mechanism; objects: THREE.Group; marks: THREE.Mesh[]; colliders: ReturnType<PhysicsEngine['addBlocks']> | undefined }[] = [];
+  private zone: THREE.Vector3 = spawn;
   private readonly checkpointMarkers: CheckpointMarker[] = [];
   private lockedSymbol!: THREE.Object3D;
   private lockedShake = 0;
@@ -118,7 +118,7 @@ export class GameScene {
     this.destroyed = true; this.listenerAbort.abort(); this.presence.destroy(); window.cancelAnimationFrame(this.animationFrame);
     this.mobile.dispose(); this.canvasNavigation.dispose(); this.controlPreview.dispose(); this.controlTutorial.dispose(); this.physics.dispose();
     this.speech.destroy(); this.garden.dispose();
-    for (const object of [this.gardenGround, this.gateObjects]) object.traverse((child) => { if (child instanceof THREE.Mesh) child.geometry.dispose(); });
+    this.gardenGround.traverse((child) => { if (child instanceof THREE.Mesh) child.geometry.dispose(); });
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose();
@@ -150,7 +150,7 @@ export class GameScene {
     // 同一页面内的门沿用原游戏的出口门；花园里的门由花园绘制。
     for (const passage of passages) {
       if (passage.garden) continue;
-      const gate = this.visualBuilder.createSiteGate(passage.position, passage.angle);
+      const gate = this.visualBuilder.createSiteGate(passage.position, passage.angle, passage.symbol ? { symbol: pairSymbol, extent: 34 } : undefined);
       gate.name = 'Passage';
       this.scene.add(gate);
     }
@@ -158,16 +158,21 @@ export class GameScene {
       const marker = this.visualBuilder.createCheckpoint(position);
       this.checkpointMarkers.push(marker); this.scene.add(marker);
     }
-    // 闸墙平时立着，有球踩住踏板时撤掉。
-    this.gateObjects = this.visualBuilder.createLevelMesh(gateBlocks);
-    this.gateColliders = this.physics.addBlocks(gateBlocks);
-    this.scene.add(this.gateObjects);
-    for (const plate of plates) {
-      const corners = [[-14, -14], [14, -14], [14, 14], [-14, 14]].map(([x, z]) => new THREE.Vector3(plate.x + x, plate.y - playerRadius + 0.8, plate.z + z));
-      const inner = [[-7, -7], [7, -7], [7, 7], [-7, 7]].map(([x, z]) => new THREE.Vector3(plate.x + x, plate.y - playerRadius + 0.8, plate.z + z));
-      this.scene.add(this.visualBuilder.createStroke(corners.map((point, index) => [point, corners[(index + 1) % 4]])));
-      const mark = this.visualBuilder.createStroke(inner.map((point, index) => [point, inner[(index + 1) % 4]]));
-      this.plateMarks.push(mark); this.scene.add(mark);
+    // 合作区的机关：闸墙一开始立着，断桥一开始没有。踏板画成两层方框，踩住时里面一层消失。
+    for (const mechanism of mechanisms) {
+      const objects = this.visualBuilder.createLevelMesh(mechanism.blocks);
+      const marks = mechanism.plates.map((plate) => {
+        const square = (half: number): THREE.Mesh => {
+          const corners = [[-half, -half], [half, -half], [half, half], [-half, half]]
+            .map(([x, z]) => new THREE.Vector3(plate.x + x, plate.y - playerRadius + 0.8, plate.z + z));
+          return this.visualBuilder.createStroke(corners.map((point, index) => [point, corners[(index + 1) % 4]]));
+        };
+        const mark = square(7);
+        this.scene.add(square(14), mark);
+        return mark;
+      });
+      this.scene.add(objects);
+      this.machines.push({ mechanism, objects, marks, colliders: mechanism.kind === 'wall' ? this.physics.addBlocks(mechanism.blocks) : undefined });
     }
     this.localAvatar.position.copy(spawn); this.scene.add(this.localAvatar);
     this.player.place(spawn);
@@ -310,7 +315,7 @@ export class GameScene {
     this.wasMoving = input.lengthSq() > 0; this.localAvatar.position.copy(this.player.pos);
     for (const remote of this.remoteAvatars.values()) remote.object.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), 0.22);
     this.resolveAvatarOverlap();
-    this.updateRespawn(); this.updateGate();
+    this.updateRespawn(); this.updateMechanisms();
     if (!this.speech.editing) this.checkDestinations();
     const rounded = (value: number): number => Math.round(value * 10) / 10;
     this.presence.publish({ x: rounded(this.player.pos.x), y: rounded(this.player.pos.y), z: rounded(this.player.pos.z),
@@ -362,33 +367,36 @@ export class GameScene {
     this.flash = 1; this.flashWhite = this.gardenActive;
   }
 
-  // 重来的位置：走廊上是起点，跑酷区是最后碰到的旗子，井房和花园是各自的入口。
+  // 重来的位置：站在哪个区域里就是那个区域的入口，走廊上是起点；碰到旗子以后是那面旗子。
   private updateRespawn(): void {
     const position = this.player.pos;
     if (this.player.grounded) {
-      if (inGarden(position)) this.respawn = gardenArrival;
-      else if (Math.abs(position.x - wellCenter.x) < 260) this.respawn = wellArrival;
-      else if (Math.abs(position.y - spawn.y) < 1 && Math.abs(position.x) <= 100 && position.z <= corridorStartZ && position.z >= corridorEndZ) this.respawn = spawn;
+      const entry = zoneEntry(position);
+      // 换了区域才回到入口，同一个区域里碰过的旗子一直有效。
+      if (entry && entry !== this.zone) { this.zone = entry; this.respawn = entry; }
       for (const checkpoint of checkpoints) if (position.distanceTo(checkpoint) < 30) this.respawn = checkpoint;
     }
     this.checkpointMarkers.forEach((marker, index) => marker.setActive(this.respawn === checkpoints[index]));
   }
 
-  // 任何一颗球踩住任意一块踏板，闸墙就撤掉；球都离开以后闸墙立回去。访客的位置来自 presence，每个浏览器各自计算。
-  private updateGate(): void {
+  // 踏板上有球就算踩住：闸墙撤掉，断桥出现；球都离开以后恢复原样。访客的位置来自 presence，每个浏览器各自计算。
+  private updateMechanisms(): void {
     const balls = [this.player.pos, ...[...this.remoteAvatars.values()].map(({ target }) => new THREE.Vector3(target.x, target.y, target.z))];
-    const pressed = plates.map((plate) => balls.some((ball) => Math.abs(ball.y - plate.y) < 6 && Math.hypot(ball.x - plate.x, ball.z - plate.z) < 26));
-    this.plateMarks.forEach((mark, index) => { mark.visible = !pressed[index]; });
-    const open = pressed.some(Boolean);
-    if (open && this.gateColliders) {
-      this.physics.removeBlocks(this.gateColliders); this.gateColliders = undefined;
-    } else if (!open && !this.gateColliders) {
-      // 自己的球还在闸墙的位置时先不立回去，免得把球卡在墙里。
-      const inside = gateBlocks.some((block) => Math.abs(this.player.pos.x - block.gx * 40) < 42 && Math.abs(this.player.pos.z - block.gz * 40) < 42
-        && Math.abs(this.player.pos.y - block.gy * 40) < 42);
-      if (!inside) this.gateColliders = this.physics.addBlocks(gateBlocks);
+    for (const machine of this.machines) {
+      const { kind, plates, blocks } = machine.mechanism;
+      const pressed = plates.map((plate) => balls.some((ball) => Math.abs(ball.y - plate.y) < 6 && Math.hypot(ball.x - plate.x, ball.z - plate.z) < 26));
+      machine.marks.forEach((mark, index) => { mark.visible = !pressed[index]; });
+      const present = pressed.some(Boolean) === (kind === 'bridge');
+      if (!present && machine.colliders) {
+        this.physics.removeBlocks(machine.colliders); machine.colliders = undefined;
+      } else if (present && !machine.colliders) {
+        // 自己的球还在这些方块的位置时先不放回去，免得把球卡在里面。
+        const inside = blocks.some((block) => Math.abs(this.player.pos.x - block.gx * 40) < 42 && Math.abs(this.player.pos.z - block.gz * 40) < 42
+          && Math.abs(this.player.pos.y - block.gy * 40) < 42);
+        if (!inside) machine.colliders = this.physics.addBlocks(blocks);
+      }
+      machine.objects.visible = Boolean(machine.colliders);
     }
-    this.gateObjects.visible = Boolean(this.gateColliders);
   }
 
   private setJump(pressed: boolean): void { if (this.routePending) return; this.player.jump(pressed, this.jumpPressed); this.jumpPressed = pressed; }

@@ -182,7 +182,7 @@ export class Garden {
     });
     grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set(2, 2);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 }));
+      new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95, color: 0xb4c0ae, envMapIntensity: 0.25 }));
     floor.position.set(this.center.x, floorY, this.center.z);
     const slab = new THREE.Mesh(new THREE.BoxGeometry(width + 20, 26, depth + 20), this.gloss(0xffffff));
     slab.position.set(this.center.x, floorY - 13.2, this.center.z);
@@ -210,6 +210,20 @@ export class Garden {
       this.scene.add(cushion);
     }
 
+    // 墙角的花盆：一格见方的白色花盆，上面是一丛向外散开的叶子。
+    const pot = new THREE.Mesh(new THREE.BoxGeometry(38, 40, 38), this.gloss(0xffffff));
+    pot.position.set(min.x + 20, floorY + 20, min.z + 20);
+    this.scene.add(pot);
+    const leaf = new THREE.SphereGeometry(1, 20, 12);
+    for (let index = 0; index < 9; index += 1) {
+      const blade = new THREE.Mesh(leaf, this.gloss(index % 2 ? 0x3fb53a : 0x6fd24c, 0.3));
+      const angle = index / 9 * Math.PI * 2, lean = index % 3 === 0 ? 0.15 : 0.55;
+      blade.scale.set(6, 24, 2.2);
+      blade.position.set(min.x + 20 + Math.sin(angle) * 9 * lean * 2, floorY + 58, min.z + 20 + Math.cos(angle) * 9 * lean * 2);
+      blade.rotation.set(Math.cos(angle) * lean, 0, -Math.sin(angle) * lean);
+      this.scene.add(blade);
+    }
+
     // 阳光从西窗照到草地上。
     const light = canvasTexture(256, 256, (context) => {
       context.filter = 'blur(10px)';
@@ -222,7 +236,11 @@ export class Garden {
       new THREE.MeshBasicMaterial({ map: light, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
     patch.position.set(min.x + 185, floorY + 0.4, this.center.z + 10);
     patch.geometry.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0, 0, 0.35, 0));
-    this.scene.add(patch);
+    // 北窗照进来的一块小一些、淡一些。
+    const second = new THREE.Mesh(new THREE.PlaneGeometry(170, 130).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: light, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending }));
+    second.position.set(min.x + 170, floorY + 0.5, min.z + 105);
+    this.scene.add(patch, second);
   }
 
   private gloss(color: number, roughness = 0.18): THREE.MeshPhysicalMaterial {
@@ -254,7 +272,10 @@ export class Garden {
     glass.position.set(x + w / 2, y + h / 2, 5);
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, w + 70, 16).rotateZ(Math.PI / 2), this.gloss(0x38c6f4, 0.05));
     rod.position.set(x + w / 2, 202, 16);
-    group.add(view, glass, rod);
+    // 窗格：一横一竖两根白色的窗棂。
+    const bars = [new THREE.Mesh(new THREE.BoxGeometry(5, h, 5), this.gloss(0xffffff)), new THREE.Mesh(new THREE.BoxGeometry(w, 5, 5), this.gloss(0xffffff))];
+    for (const bar of bars) bar.position.set(x + w / 2, y + h / 2, 5);
+    group.add(view, glass, rod, ...bars);
     for (const side of [0, 1]) {
       const panel = new THREE.PlaneGeometry(62, 152, 14, 10);
       panel.translate(side ? x + w - 16 : x + 16, 124, 0);

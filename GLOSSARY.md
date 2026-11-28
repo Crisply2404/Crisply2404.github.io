@@ -59,11 +59,15 @@ _Avoid_: shadow, ground marker
 A Door that moves the ball to another place on the same page without changing the address. It uses the original exit gate and fades the view in from black.
 _Avoid_: portal, teleporter
 
-**Parkour area**:
-The climbing course off the left side of the Corridor, built from standard blocks, spikes and checkpoints. The last checkpoint touched is where the ball restarts.
+**Zone**:
+A place outside the Corridor that is more than a screen away from it and from every other Zone, reached only by a Passage or by falling. The Corridor stays what most visitors see; Zones are for visitors who go looking. Restarting returns the ball to the entry of the Zone it stands in.
 
-**Co-op yard**:
-The yard off the left side of the Corridor divided by a Gate wall. The Gate wall stands down while any ball rests on either Plate, so one visitor cannot pass alone. The Parkour area overlooks its far side, which lets a skilled visitor drop in without a partner.
+**Tower zone**:
+The plaza far below the back of the Corridor's start, reached by jumping off behind the spawn. Steps wind twice around a tower to its top, so the view has to be rotated to follow them. The last checkpoint touched is where the ball restarts.
+_Avoid_: parkour level
+
+**Co-op zone**:
+A long island entered from the Tower zone's plaza. A Gate wall stands down and a Bridge appears only while a ball rests on one of their Plates, so one visitor cannot cross alone.
 
 **Key**:
 The item hidden behind the site name in the List view. It appears as the ball pushes the name's letters away and is picked up on contact. It is remembered in the browser and shown beside the site name afterwards.

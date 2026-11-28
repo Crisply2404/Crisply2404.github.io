@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -12 44 24" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 两颗并排的球：这扇门后面的地方要两个人一起走。 -->
+  <circle cx="-10.5" cy="0" r="9"/>
+  <circle cx="10.5" cy="0" r="9"/>
+</svg>

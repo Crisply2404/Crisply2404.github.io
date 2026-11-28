@@ -36,7 +36,7 @@ interface RemoteAvatar { target: AvatarState; object: THREE.Group; heightLine: H
 // 一扇门的运行状态。gates 和 leaves 的第 0 项在门前的房间里，第 1 项在门后的房间里。
 interface DoorState {
   portal: Portal; gates: THREE.Group[]; leaves: THREE.Object3D[];
-  tangent: THREE.Vector3; facing: number; open: number; swing: number; solid: Colliders | undefined;
+  tangent: THREE.Vector3; facing: number; open: number; swing: number; solid: Colliders | undefined; leafSolid: Colliders;
 }
 // 透过一扇开着的门看到另一个房间：planes 围出视线能到的楔形，offset 是把那个房间画到门后所用的平移。
 // threshold 是门所在的平面，门后一侧为正。
@@ -280,7 +280,25 @@ export class GameScene {
       this.physics.addBox(base.clone().setY(base.y + 72), this.frameExtent(tangent, 29, CONFIG.thickness / 2));
       return gate;
     });
-    this.doors.push({ portal, gates, leaves: gates.map((gate) => gate.getObjectByName('DoorLeaf')!), tangent, facing, open: 0, swing: 1, solid: undefined });
+    this.doors.push({ portal, gates, leaves: gates.map((gate) => gate.getObjectByName('DoorLeaf')!), tangent, facing, open: 0, swing: 1, solid: undefined, leafSolid: [] });
+  }
+
+  // 门扇绕立柱转开 open 时，在 position 处那一侧的门扇：hinge 是立柱脚下，along 是门扇从立柱伸出去的方向，yaw 是它绕竖直方向的角度。
+  private leafPose(door: DoorState, position: THREE.Vector3, open: number): { hinge: THREE.Vector3; along: THREE.Vector3; yaw: number } {
+    const yaw = Math.atan2(-door.tangent.z, door.tangent.x) + Math.PI / 2 * open * door.swing;
+    const hinge = position.clone().setY(position.y - playerRadius).addScaledVector(door.tangent, -29);
+    return { hinge, along: new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), yaw };
+  }
+
+  // 转到 open 的门扇会不会压到球：球心离门扇所在的那条线段不到一个半径，并且高度上有重叠。
+  private leafTouchesPlayer(door: DoorState, open: number): boolean {
+    const position = this.room === door.portal.front ? door.portal.position : this.room === door.portal.back ? door.portal.twin : undefined;
+    if (!position) return false;
+    const { hinge, along } = this.leafPose(door, position, open);
+    const offset = this.player.pos.clone().sub(hinge);
+    if (offset.y < -playerRadius || offset.y > 72 + playerRadius) return false;
+    const reach = THREE.MathUtils.clamp(offset.x * along.x + offset.z * along.z, 0, 58);
+    return Math.hypot(offset.x - along.x * reach, offset.z - along.z * reach) < playerRadius + 1;
   }
 
   // 沿门的宽度方向长 length、高 height 的薄长方体的半边长，厚度是线宽。
@@ -539,9 +557,18 @@ export class GameScene {
         }
       }
       // 门扇每一步最多转动 openStep，离开门洞前方以后慢慢关上，不会一下子合上。
-      const open = door.open + THREE.MathUtils.clamp(target - door.open, -openStep, openStep);
+      let open = door.open + THREE.MathUtils.clamp(target - door.open, -openStep, openStep);
       // 门扇朝背离球的一侧转开，开着的过程中保持这个方向。
       if (open > 0 && door.open === 0) door.swing = (front ? 1 : -1) * door.facing;
+      // 门扇是实心的：转过去会压到球时停在原处，等球让开。
+      if (open !== door.open && open > 0 && this.leafTouchesPlayer(door, open)) open = door.open;
+      if (open !== door.open) {
+        this.physics.removeBlocks(door.leafSolid);
+        door.leafSolid = open > 0 ? [portal.position, portal.twin].map((position) => {
+          const { hinge, along, yaw } = this.leafPose(door, position, open);
+          return this.physics.addBox(hinge.addScaledVector(along, 29).setY(hinge.y + 36), new THREE.Vector3(29, 36, CONFIG.thickness / 2), yaw);
+        }) : [];
+      }
       door.open = open;
       for (const leaf of door.leaves) {
         leaf.rotation.y = Math.PI / 2 * open * door.swing;

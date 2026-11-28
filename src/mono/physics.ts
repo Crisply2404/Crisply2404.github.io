@@ -62,9 +62,11 @@ export class PhysicsEngine {
     return colliders;
   }
 
-  // 与坐标轴平行的实心长方体，例如门框的立柱、横梁和锁着的门板。
-  public addBox(center: THREE.Vector3, halfExtents: THREE.Vector3): RAPIER.Collider {
-    const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z).setTranslation(center.x, center.y, center.z));
+  // 实心长方体，例如门框的立柱、横梁和门扇。yaw 是绕竖直方向转过的角度，0 时与坐标轴平行。
+  public addBox(center: THREE.Vector3, halfExtents: THREE.Vector3, yaw = 0): RAPIER.Collider {
+    const descriptor = RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z).setTranslation(center.x, center.y, center.z)
+      .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+    const collider = this.world.createCollider(descriptor);
     this.world.step();
     return collider;
   }

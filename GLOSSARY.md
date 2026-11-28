@@ -41,7 +41,7 @@ The loose fragments floating beside the Corridor, placed only where no Door's Li
 A single-stroke sentence at the end of the Trail beside the Corridor, changing weekly, that points toward something hidden in the world.
 
 **Door**:
-An opening in the wall between two Rooms, standing in both of them. Its leaf (panel and symbol) swings open on one post as the ball comes near in front of the opening on the proper side, closes gradually once the ball leaves that front area, and is solid while shut. Passing beside a Door does not open it. A site Door also names a site area with a side, position, path and visual treatment; behind it lies a Page sheet.
+An opening in the wall between two Rooms, standing in both of them. Its leaf (panel and symbol) swings open on one post as the ball comes near in front of the opening on the proper side, closes gradually once the ball leaves that front area, and is solid at every angle; a leaf that would swing into the ball waits until the ball moves away. Passing beside a Door does not open it. A site Door also names a site area with a side, position, path and visual treatment; behind it lies a Page sheet.
 _Avoid_: link card, portal, teleporter
 
 **Door graphic**:

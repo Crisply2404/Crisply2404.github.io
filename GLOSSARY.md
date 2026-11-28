@@ -94,7 +94,7 @@ The Door at the end of the Corridor showing a keyhole. With the Key it opens ont
 The Room behind the Key door: a platform with a hole in its middle. The Height line under a ball above the hole is the only hint that something lies below.
 
 **Secret garden**:
-The room far below the Well room, and the only place drawn in Frutiger Aero instead of the MONO TOWER object model: grass floor, glossy white walls, two windows with curtains, sunlight and bubbles. Balls keep their size and physics and are drawn as glass marbles. The view whites out during the fall and clears on arrival.
+The room far below the Well room, and the only place drawn as a lit diorama instead of the MONO TOWER object model: a cottage cut open toward the camera on a floating block of earth, with windows, gingham curtains, sunlight through the west window and a tilt-shift blur. Every ball keeps its size and physics and is drawn as white marble. The view whites out during the fall and clears on arrival.
 _Avoid_: garden level, bonus room
 
 **Speech bubble**:

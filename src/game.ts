@@ -147,12 +147,15 @@ export class GameScene {
     locked.name = 'LockedDoor';
     this.lockedSymbol = locked.getObjectByName('DoorSymbol')!;
     this.scene.add(locked);
+    // 没有钥匙时门板是实心的，球只能碰到它。
+    this.solidFrame(lockedDoor, 0, !hasKey());
     // 同一页面内的门沿用原游戏的出口门；花园里的门由花园绘制。
     for (const passage of passages) {
       if (passage.garden) continue;
       const gate = this.visualBuilder.createSiteGate(passage.position, passage.angle, passage.symbol ? { symbol: pairSymbol, extent: 34 } : undefined);
       gate.name = 'Passage';
       this.scene.add(gate);
+      this.solidFrame(passage.position, passage.angle);
     }
     for (const position of checkpoints) {
       const marker = this.visualBuilder.createCheckpoint(position);
@@ -178,11 +181,25 @@ export class GameScene {
     this.player.place(spawn);
   }
 
+  // 门框的两根立柱和横梁是实心的，球不会穿过门框的线；panel 为真时整块门板也是实心的。
+  // position 是球站在门前时球心的位置，angle 是门绕竖直方向转过的角度（0 或 90 度）。
+  private solidFrame(position: THREE.Vector3, angle: number, panel = false): void {
+    const base = position.clone().setY(position.y - playerRadius);
+    const along = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
+    const half = CONFIG.thickness / 2;
+    const extent = (length: number, height: number): THREE.Vector3 =>
+      new THREE.Vector3(Math.abs(along.x) * length + half, height, Math.abs(along.z) * length + half);
+    for (const side of [-29, 29]) this.physics.addBox(base.clone().addScaledVector(along, side).setY(base.y + 36), extent(0, 36));
+    this.physics.addBox(base.clone().setY(base.y + 72), extent(29, half));
+    if (panel) this.physics.addBox(base.clone().setY(base.y + 36), extent(29, 36));
+  }
+
   private addDoor(door: DoorConfig): void {
     const position = doorPosition(door);
     const group = this.visualBuilder.createSiteGate(position, Math.PI / 2, doorGraphics[door.graphics]);
     group.userData.door = door;
     this.scene.add(group);
+    this.solidFrame(position, Math.PI / 2);
   }
 
   private installInput(): void {

@@ -140,7 +140,6 @@ export class VisualBuilder {
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(58, 72), this.rendering.sitePanel);
     panel.name = 'OpaqueInterior'; panel.position.y = 36;
     panel.layers.set(2);
-    panel.userData.playerCenterOcclusion = Boolean(graphics);
     group.add(panel);
     group.add(this.createGateFrame());
     if (graphics) {

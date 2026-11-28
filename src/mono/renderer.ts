@@ -25,7 +25,6 @@ export class MonoRenderer {
   public readonly doorTitle: THREE.ShaderMaterial;
   private readonly doorSymbols = new Map<number, THREE.ShaderMaterial>();
   private readonly target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
-  private readonly baseTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   private readonly viewport = new THREE.Vector2(1, 1);
   private readonly inverseProjection = new THREE.Matrix4();
   private readonly projection = new THREE.Matrix4();
@@ -41,18 +40,15 @@ export class MonoRenderer {
     this.renderer.autoClear = false;
     this.target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
     this.target.texture.colorSpace = THREE.LinearSRGBColorSpace;
-    this.baseTarget.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-    this.baseTarget.texture.colorSpace = THREE.LinearSRGBColorSpace;
     this.stroke = this.shader(strokeVertex, include(strokeFragment, coverage));
     this.playerFill = this.shader(playerVertex, include(playerFragment, coverage));
     this.playerOutline = this.shader(playerVertex, include(playerFragment, coverage));
     this.playerOutline.defines = { PLAYER_OUTLINE: 1 };
-    this.playerOutline.uniforms.scene_depth.value = this.baseTarget.depthTexture;
     this.gatePanel = this.shader(panelVertex, include(panelFragment, distance), { panel_size: { value: new THREE.Vector2(58, 72) } });
+    // 门板是一块不透明的黑色平面，和方块一样按深度遮挡：球在门后时被门板挡住的部分看不见，其余部分照常显示。
     this.sitePanel = this.shader(
       'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      'uniform sampler2D base_scene; uniform vec2 viewport_size; void main() { if (texture2D(base_scene, gl_FragCoord.xy / viewport_size).a < 0.5) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }',
-      { base_scene: { value: this.baseTarget.texture } },
+      'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }',
     );
     this.doorTitle = this.shader(strokeVertex, include(strokeFragment, coverage), { stroke_width: { value: 1.5 } });
     const copyMaterial = new THREE.ShaderMaterial({
@@ -76,15 +72,11 @@ export class MonoRenderer {
     this.copyScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMaterial));
   }
 
-  // 门内图形的线条只画在门板上；同一线宽的图形共用一份材质。
+  // 门内图形的线条按场景深度遮挡，球在门前时挡住图形；同一线宽的图形共用一份材质。
   public doorSymbol(width: number): THREE.ShaderMaterial {
     let material = this.doorSymbols.get(width);
     if (!material) {
-      material = this.shader(strokeVertex, include(strokeFragment, coverage), {
-        base_scene: { value: this.baseTarget.texture },
-        stroke_width: { value: width },
-      });
-      material.defines = { DOOR_SYMBOL: 1 };
+      material = this.shader(strokeVertex, include(strokeFragment, coverage), { stroke_width: { value: width } });
       this.doorSymbols.set(width, material);
     }
     return material;
@@ -98,19 +90,15 @@ export class MonoRenderer {
     this.renderer.setSize(width, height, false);
     this.renderer.getDrawingBufferSize(this.viewport);
     this.target.setSize(this.viewport.x, this.viewport.y);
-    this.baseTarget.setSize(this.viewport.x, this.viewport.y);
   }
 
   public render(scene: THREE.Scene, camera: THREE.OrthographicCamera): void {
     camera.updateMatrixWorld();
     scene.updateMatrixWorld(true);
-    this.updateDoorOcclusion(scene, camera);
     this.inverseProjection.copy(camera.projectionMatrixInverse);
     this.projection.copy(camera.projectionMatrix);
+    // 第 0 层是方块和球面，第 2 层是门板，一起写入颜色和深度；第 1 层的线条随后按这份深度绘制。
     camera.layers.set(0);
-    this.renderer.setRenderTarget(this.baseTarget);
-    this.renderer.clear(true, true, true);
-    this.renderer.render(scene, camera);
     camera.layers.enable(2);
     this.renderer.setRenderTarget(this.target);
     this.renderer.clear(true, true, true);
@@ -123,37 +111,10 @@ export class MonoRenderer {
     camera.layers.enableAll();
   }
 
-  private updateDoorOcclusion(scene: THREE.Scene, camera: THREE.OrthographicCamera): void {
-    const panels: { inverse: THREE.Matrix4; direction: THREE.Vector3 }[] = [];
-    const players: THREE.Object3D[] = [];
-    const towardCamera = camera.getWorldDirection(new THREE.Vector3()).negate();
-    scene.traverseVisible((object) => {
-      if (object.userData.playerCenterOcclusion) {
-        const inverse = object.matrixWorld.clone().invert();
-        panels.push({ inverse, direction: towardCamera.clone().transformDirection(inverse) });
-      }
-      if (object.name === 'PlayerMesh') players.push(object);
-    });
-    for (const player of players) {
-      const center = player.getWorldPosition(new THREE.Vector3());
-      const hidden = panels.some(({ inverse, direction }) => {
-        if (Math.abs(direction.z) < 1e-8) return false;
-        const point = center.clone().applyMatrix4(inverse);
-        const distance = -point.z / direction.z;
-        if (distance <= 0) return false;
-        point.addScaledVector(direction, distance);
-        return Math.abs(point.x) <= 29 && Math.abs(point.y) <= 36;
-      });
-      player.userData.doorOccluded = hidden;
-      for (const child of player.children) child.visible = !hidden;
-    }
-  }
-
   public dispose(): void {
     for (const material of this.materials) material.dispose();
     this.copyScene.traverse((object) => { if (object instanceof THREE.Mesh) object.geometry.dispose(); });
     this.target.dispose();
-    this.baseTarget.dispose();
     this.renderer.dispose();
   }
 

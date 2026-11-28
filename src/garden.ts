@@ -5,6 +5,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { grassRelief, plaster, soil, stone, wood, type Surface } from './garden-textures';
 import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
 import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
 import { CONFIG } from './mono/config';
@@ -75,7 +77,14 @@ export class Garden {
   private readonly renderPass: RenderPass;
   private readonly tiltX: ShaderPass;
   private readonly tiltY: ShaderPass;
+  private readonly occlusion: GTAOPass;
   private readonly size = new THREE.Vector2();
+  // 每种材料的细纹理和用它们做的材质。灰泥墙的纹理坐标是世界单位，96 单位平铺一次。
+  private readonly surfaces = { plaster: plaster(), wood: wood(), stone: stone(), soil: soil(), grass: grassRelief() };
+  private readonly plasterMaterial = this.textured(palette.plaster, 0.92, this.surfaces.plaster, 0.8);
+  private readonly woodMaterial = this.textured(palette.wood, 0.72, this.surfaces.wood, 0.9);
+  private readonly lightWoodMaterial = this.textured(palette.woodLight, 0.62, this.surfaces.wood, 0.9);
+  private readonly stoneMaterial = this.textured(0xd8d1c4, 0.88, this.surfaces.stone, 1);
   private readonly walls: Wall[] = [];
   private readonly posts: { full: THREE.Mesh; stub: THREE.Mesh; walls: number[] }[] = [];
   private readonly curtains: { geometry: THREE.BufferGeometry; base: Float32Array; phase: number }[] = [];
@@ -93,6 +102,8 @@ export class Garden {
   private time = 0;
 
   public constructor(private readonly renderer: THREE.WebGLRenderer) {
+    for (const texture of [this.surfaces.plaster.map, this.surfaces.plaster.normalMap]) texture.repeat.set(1 / 96, 1 / 96);
+    this.surfaces.grass.repeat.set(5, 5);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const generator = new THREE.PMREMGenerator(renderer);
@@ -133,9 +144,23 @@ export class Garden {
     const buffer = renderer.getDrawingBufferSize(new THREE.Vector2());
     this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(buffer.x, buffer.y, { type: THREE.HalfFloatType, samples: 4 }));
     this.renderPass = new RenderPass(this.scene, new THREE.OrthographicCamera());
+    // 环境光遮蔽：墙角、接缝、物件和地面接触的地方暗下去。它用的镜头每一帧换成游戏的镜头，近远平面和游戏的一样。
+    this.occlusion = new GTAOPass(this.scene, new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 5000), buffer.x, buffer.y);
+    this.occlusion.updateGtaoMaterial({ radius: 18, distanceExponent: 1.3, thickness: 10, scale: 1.2, samples: 16 });
+    this.occlusion.blendIntensity = 0.85;
+    // 光柱、灰尘和球下的影子这些半透明的东西不参与遮蔽，否则它们后面会被算成一片暗。
+    const occlusion = this.occlusion as unknown as { scene: THREE.Scene; _visibilityCache: THREE.Object3D[]; _overrideVisibility: () => void };
+    occlusion._overrideVisibility = (): void => {
+      occlusion.scene.traverse((object) => {
+        const material = (object as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        const transparent = material !== undefined && !Array.isArray(material) && material.transparent;
+        if (object.visible && ((object as THREE.Points).isPoints || transparent)) { object.visible = false; occlusion._visibilityCache.push(object); }
+      });
+    };
     this.tiltX = new ShaderPass(HorizontalTiltShiftShader);
     this.tiltY = new ShaderPass(VerticalTiltShiftShader);
     this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.occlusion);
     this.composer.addPass(this.tiltX);
     this.composer.addPass(this.tiltY);
     this.composer.addPass(new OutputPass());
@@ -176,6 +201,7 @@ export class Garden {
     this.tiltY.uniforms.v.value = 5 / Math.max(1, size.y);
     this.tiltX.uniforms.r.value = this.tiltY.uniforms.r.value = THREE.MathUtils.clamp(focus, 0.15, 0.85);
     this.renderPass.camera = camera;
+    this.occlusion.camera = camera;
     const toneMapping = this.renderer.toneMapping, exposure = this.renderer.toneMappingExposure;
     this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.composer.render(delta);
@@ -298,6 +324,10 @@ export class Garden {
     return texture;
   }
 
+  private textured(color: number, roughness: number, surface: Surface, bump: number): THREE.MeshStandardMaterial {
+    return new THREE.MeshStandardMaterial({ color, roughness, map: surface.map, normalMap: surface.normalMap, normalScale: new THREE.Vector2(bump, bump) });
+  }
+
   private standard(color: number, roughness = 0.8, map?: THREE.Texture): THREE.MeshStandardMaterial {
     const material = new THREE.MeshStandardMaterial({ color, roughness });
     if (map) material.map = map;
@@ -313,26 +343,10 @@ export class Garden {
 
   // 岛：最上面一圈草皮，下面一层层往里收的土和石头。门洞外的那一格是空的，从门洞走出去就掉进天空。
   private buildIsland(): void {
-    const strata = canvasTexture(256, 128, (context) => {
-      const random = seeded(3);
-      context.fillStyle = '#ffffff'; context.fillRect(0, 0, 256, 128);
-      for (let band = 0; band < 4; band += 1) {
-        context.fillStyle = `rgba(60,36,20,${0.05 + band * 0.035})`;
-        context.beginPath(); context.moveTo(0, 128);
-        for (let x = 0; x <= 256; x += 16) context.lineTo(x, 20 + band * 28 + Math.sin(x * 0.05 + band * 2) * 5 + random() * 4);
-        context.lineTo(256, 128); context.fill();
-      }
-      for (let index = 0; index < 60; index += 1) {
-        context.fillStyle = random() < 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(40,25,15,0.2)';
-        context.beginPath(); context.ellipse(random() * 256, random() * 128, 2 + random() * 5, 1.5 + random() * 3, random(), 0, Math.PI * 2); context.fill();
-      }
-    });
-    const layered = (color: number): THREE.Material[] => {
-      const side = this.standard(color, 0.95, strata), flat = this.standard(color, 0.95);
-      return [side, side, flat, flat, side, side];
-    };
+    // 土层带分层、小石子、细根和裂缝的凹凸；往下几层越来越像石头。
+    const layered = (color: number): THREE.Material => this.textured(color, 0.95, this.surfaces.soil, 1.1);
     // 草皮和第一层土在门洞外缺一格。
-    const notched = (height: number, top: number, overhang: number, material: THREE.Material | THREE.Material[]): void => {
+    const notched = (height: number, top: number, overhang: number, material: THREE.Material): void => {
       const pieces = [[west - overhang, east + overhang, north + thickness, south + overhang],
         [west - overhang, doorway.from, north - overhang, north + thickness], [doorway.to, east + overhang, north - overhang, north + thickness]];
       for (const [x0, x1, z0, z1] of pieces) {
@@ -345,7 +359,8 @@ export class Garden {
     const tiers = [[440, 54, 450, 6, -4, 0x7b5236], [370, 50, 380, -8, 6, 0x6f4e38], [280, 46, 290, 4, -6, 0x75614f],
       [180, 42, 190, -6, 4, 0x7e7366], [90, 36, 96, 2, 2, 0x8b8379], [36, 26, 40, 0, 0, 0x948d84]] as const;
     for (const [width, height, depth, dx, dz, color] of tiers) {
-      this.add(new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), layered(color)), center.x + dx, top - height / 2, center.z + dz);
+      // 下面几层的边角是圆过的，亮面能抓住光。
+      this.add(new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 3, Math.min(6, height / 4)), layered(color)), center.x + dx, top - height / 2, center.z + dz);
       top -= height;
     }
     // 几根从土层底下垂出来的根。
@@ -412,7 +427,10 @@ export class Garden {
         context.fillStyle = edge; context.fillRect(0, 0, size, size);
       }
     });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), this.standard(0xffffff, 0.78, map));
+    // 草地带一根根草叶的凹凸，比画上去的草细得多，侧光下有起伏。
+    const grass = this.standard(0xffffff, 0.78, map);
+    grass.normalMap = this.surfaces.grass; grass.normalScale.set(0.9, 0.9);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), grass);
     this.add(floor, gardenBounds.getCenter(new THREE.Vector3()).x, floorY, gardenBounds.getCenter(new THREE.Vector3()).z).castShadow = false;
     // 小路两边几块扁圆的石头。
     const pebble = new THREE.SphereGeometry(1, 16, 10);
@@ -439,7 +457,7 @@ export class Garden {
         openings: [{ kind: 'window', x: 170, y: 60, w: 100, h: 64 }] },
     ];
     for (const plan of plans) this.walls.push(this.buildWall(plan));
-    const wood = this.standard(palette.wood, 0.7);
+    const wood = this.woodMaterial;
     const cornerWalls = [[west, north, 0, 1], [east, north, 0, 3], [west, south, 2, 1], [east, south, 2, 3]] as const;
     for (const [x, z, first, second] of cornerWalls) {
       const px = x === west ? x + thickness / 2 : x - thickness / 2, pz = z === north ? z + thickness / 2 : z - thickness / 2;
@@ -450,7 +468,7 @@ export class Garden {
   }
 
   private buildWall({ position, angle, normal, length, openings }: WallPlan): Wall {
-    const plaster = this.standard(palette.plaster, 0.92), wood = this.standard(palette.wood, 0.7), light = this.standard(palette.woodLight, 0.6);
+    const plaster = this.plasterMaterial, wood = this.woodMaterial, light = this.lightWoodMaterial;
     const cut = this.standard(0xd9c6aa, 0.95);
     const full = new THREE.Group(), stub = new THREE.Group();
     for (const group of [full, stub]) { group.position.copy(position); group.rotation.y = angle; this.scene.add(group); }
@@ -468,7 +486,23 @@ export class Garden {
     const body = new THREE.ExtrudeGeometry(shape, { depth: thickness - 4, bevelEnabled: true, bevelThickness: 2, bevelSize: 1.5, bevelSegments: 2 });
     this.add(new THREE.Mesh(body, plaster), 0, 0, 2, true, full);
     this.add(new THREE.Mesh(new RoundedBoxGeometry(length + 6, 10, thickness + 8, 2, 2), wood), length / 2, wallHeight + 5, thickness / 2, true, full);
-    this.add(new THREE.Mesh(new THREE.BoxGeometry(length - 8, 9, 4), wood), length / 2, 4.5, thickness + 2, true, full);
+    // 墙根一排大小不一的圆石头，门洞那一段空着。
+    const doors = openings.filter(({ kind }) => kind === 'door');
+    const random = seeded(Math.round(length * 7 + position.x + position.z));
+    const stones: THREE.Matrix4[] = [];
+    for (let x = 6; x < length - 6;) {
+      const size = 16 + random() * 14;
+      if (!doors.some((door) => x + size > door.x - 4 && x < door.x + door.w + 4)) {
+        stones.push(new THREE.Matrix4().compose(new THREE.Vector3(x + size / 2, 6 + random() * 3, thickness + 3 + random() * 2),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, (random() - 0.5) * 0.2)), new THREE.Vector3(size, 11 + random() * 9, 9 + random() * 4)));
+      }
+      x += size + 1.5;
+    }
+    const band = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 2, 0.22), this.stoneMaterial, stones.length);
+    const tint = new THREE.Color();
+    stones.forEach((matrix, index) => { band.setMatrixAt(index, matrix); band.setColorAt(index, tint.setHSL(0.09, 0.08, 0.72 + random() * 0.16)); });
+    band.castShadow = band.receiveShadow = true;
+    full.add(band);
     for (const { kind, x, y, w, h } of openings) {
       const frame = 7, mid = thickness / 2;
       this.add(new THREE.Mesh(new RoundedBoxGeometry(frame, h + frame * 2, thickness + 6, 1, 1.5), wood), x - frame / 2, y + h / 2, mid, true, full);
@@ -520,7 +554,7 @@ export class Garden {
 
   // 西窗下的木头坐台和两只垫子，西北角一盆小树，墙根几丛草和小白花。
   private buildFurniture(): void {
-    const bench = this.add(new THREE.Mesh(new RoundedBoxGeometry(40, 40, 200, 2, 3), this.standard(palette.woodLight, 0.6)), west + thickness + 20, floorY + 20, -40);
+    const bench = this.add(new THREE.Mesh(new RoundedBoxGeometry(40, 40, 200, 2, 3), this.lightWoodMaterial), west + thickness + 20, floorY + 20, -40);
     bench.receiveShadow = true;
     for (const [offset, color] of [[-50, palette.butter], [48, palette.sage]] as const) {
       this.add(new THREE.Mesh(new RoundedBoxGeometry(32, 7, 88, 3, 3), this.standard(color, 0.9)), west + thickness + 20, floorY + 43, -40 + offset);
@@ -540,6 +574,14 @@ export class Garden {
     const blade = new THREE.ConeGeometry(2.4, 1, 5).translate(0, 0.5, 0);
     const tufts = [[2604, -200], [2590, -176], [2604, 160], [2568, 166], [2470, 166], [2316, 166], [2240, 140], [2236, 100],
       [2470, -204], [2600, 40], [2420, 40], [2330, -170]];
+    // 再撒一百多丛矮小的草，避开小路、坐台和花盆，让草地近看也是一根根的。
+    const route = path.getSpacedPoints(60);
+    for (let attempt = 0; tufts.length < 130 && attempt < 2000; attempt += 1) {
+      const x = gardenBounds.min.x + 8 + random() * 384, z = gardenBounds.min.z + 8 + random() * 384;
+      const blocked = route.some((point) => Math.hypot(point.x - x, point.z - z) < 42) || (x < west + thickness + 46 && z > -150 && z < 70)
+        || Math.hypot(x - (west + thickness + 20), z - (north + thickness + 20)) < 30;
+      if (!blocked) tufts.push([x, z]);
+    }
     const count = tufts.length * 7;
     const grass = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ roughness: 0.55 }), count);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
@@ -548,7 +590,8 @@ export class Garden {
       const angle = leaf / 7 * Math.PI * 2 + random(), lean = leaf === 0 ? 0.05 : 0.35 + random() * 0.3;
       matrix.compose(new THREE.Vector3(x + Math.cos(angle) * 3, floorY, z + Math.sin(angle) * 3),
         new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(angle) * lean, 0, -Math.cos(angle) * lean)),
-        new THREE.Vector3(1, 14 + random() * 12, 1));
+        // 前十二丛是墙根和角上的大草丛，后面撒开的小草只有一半高、细一些。
+        index >= 84 ? new THREE.Vector3(0.7, 6 + random() * 6, 0.7) : new THREE.Vector3(1, 14 + random() * 12, 1));
       grass.setMatrixAt(index, matrix);
       grass.setColorAt(index, color.setHSL(0.27 + random() * 0.05, 0.55, 0.38 + random() * 0.14));
       index += 1;

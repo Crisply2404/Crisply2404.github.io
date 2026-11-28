@@ -34,18 +34,20 @@ export class ControlTutorial {
   private readonly diagram?: ControlDiagram;
   private readonly rotation = new THREE.Group();
   private readonly mobile = matchMedia('(pointer: coarse)').matches;
-  private readonly anchors = Array.from({ length: this.mobile ? 5 : 6 }, () => new THREE.Group());
+  private readonly anchors = Array.from({ length: 6 }, () => new THREE.Group());
   private readonly viewDemo = new THREE.Group();
   private readonly keys = new Map<string, HTMLElement>();
   private readonly modeDots: HTMLElement[];
   private readonly tapSymbol: HTMLElement;
   private readonly fingers: HTMLElement[];
-  private readonly movement?: BallDemo;
+  private readonly movement: BallDemo;
   private readonly jumping: BallDemo;
   private readonly clicking: BallDemo;
   private readonly speaking = new THREE.Group();
   private readonly speakingBall: THREE.Group;
   private readonly speechFinger?: HTMLElement;
+  private readonly dragFinger?: HTMLElement;
+  private readonly dragHint?: HTMLElement;
   private readonly speechGraphic: THREE.Mesh;
   private readonly speechFill: THREE.Mesh;
   private readonly speechTip: HTMLElement;
@@ -65,6 +67,9 @@ export class ControlTutorial {
     this.canvas.className = 'tutorial-canvas'; this.canvas.setAttribute('aria-hidden', 'true');
     const inputs = document.createElement('div'); inputs.className = 'tutorial-inputs';
     inputs.innerHTML = this.mobile ? `
+      <div class="tutorial-input" data-control="drag" role="img" aria-label="Drag from your ball: Move">
+        <div class="tutorial-drag"><i class="tutorial-drag-ball"></i><i class="tutorial-finger"></i></div>
+      </div>
       <div class="tutorial-input" data-control="tap" role="img" aria-label="Tap the floor: Move">
         <i class="tutorial-finger tutorial-tap"></i>
       </div>
@@ -99,8 +104,12 @@ export class ControlTutorial {
     if (this.mobile) {
       this.speechFinger = document.createElement('i');
       this.speechFinger.className = 'tutorial-finger tutorial-speech-tap';
-      this.wrapper.append(this.speechFinger);
+      // 拖动示意：一根手指按在球上，跟着球走。
+      this.dragFinger = document.createElement('i');
+      this.dragFinger.className = 'tutorial-finger tutorial-speech-tap is-active';
+      this.wrapper.append(this.speechFinger, this.dragFinger);
     }
+    this.dragHint = inputs.querySelector<HTMLElement>('.tutorial-drag .tutorial-finger') ?? undefined;
     for (const key of inputs.querySelectorAll<HTMLElement>('[data-key]')) this.keys.set(key.dataset.key!, key);
     this.modeDots = [...inputs.querySelectorAll<HTMLElement>('.tutorial-modes i')];
     this.tapSymbol = inputs.querySelector<HTMLElement>(this.mobile ? '.tutorial-tap' : '.tutorial-mouse-button')!;
@@ -111,7 +120,7 @@ export class ControlTutorial {
       .map(([gx, gz]) => ({ gx, gy: 0, gz, type: 'standard' }));
     const jumpBlocks: BlockData[] = [{ gx: 0, gy: 0, gz: 0, type: 'standard' }];
     const clickingBlocks: BlockData[] = [-1, 0, 1].map((gx) => ({ gx, gy: 0, gz: 0, type: 'standard' }));
-    if (!this.mobile) this.movement = this.createBallDemo(walkingBlocks, new THREE.Vector3(0, 40.02, 0), new THREE.Vector3(0, 20, -20));
+    this.movement = this.createBallDemo(walkingBlocks, new THREE.Vector3(0, 40.02, 0), new THREE.Vector3(0, 20, -20));
     this.jumping = this.createBallDemo(jumpBlocks, new THREE.Vector3(0, 40.02, 0), new THREE.Vector3(0, 44, 0));
     this.clicking = this.createBallDemo(clickingBlocks, this.mouseTarget, new THREE.Vector3(0, 20, 0));
     this.ripple = new NavigationRipple(clickingBlocks); this.clicking.content.add(this.ripple);
@@ -146,8 +155,8 @@ export class ControlTutorial {
     this.speechFill = new THREE.Mesh(new THREE.PlaneGeometry(44, 20), this.builder.materialBlack);
     this.speechFill.position.set(0, 82, -0.02);
     this.speaking.add(this.speechFill, this.speechGraphic);
-    const contents = this.mobile ? [this.clicking.content, this.viewDemo, this.rotation, this.jumping.content, this.speaking]
-      : [this.movement!.content, this.clicking.content, this.jumping.content, this.rotation, this.diagram!, this.speaking];
+    const contents = this.mobile ? [this.movement.content, this.clicking.content, this.viewDemo, this.rotation, this.jumping.content, this.speaking]
+      : [this.movement.content, this.clicking.content, this.jumping.content, this.rotation, this.diagram!, this.speaking];
     this.anchors.forEach((anchor, index) => { anchor.add(contents[index]); this.scene.add(anchor); });
     this.camera.position.set(Math.sin(Math.PI / 4) * VIEWPORT.cameraDistance, VIEWPORT.cameraHeight,
       Math.cos(Math.PI / 4) * VIEWPORT.cameraDistance);
@@ -207,6 +216,15 @@ export class ControlTutorial {
       this.speechFinger.style.top = `${(1 - point.y) * this.canvas.clientHeight / 2 + distance / Math.SQRT2}px`;
       this.speechFinger.style.opacity = String(speechPhase < 54 ? 1 : 0);
       this.speechFinger.classList.toggle('is-active', contact);
+    }
+    if (this.dragFinger) {
+      // 指尖按在球的右下边上，跟着球一起走；下面那排小图里的手指同时左右滑动。
+      const point = this.movement.avatar.getWorldPosition(new THREE.Vector3()).project(this.camera);
+      const scale = this.canvas.clientHeight / (this.camera.top - this.camera.bottom);
+      const distance = 14 * scale;
+      this.dragFinger.style.left = `${(point.x + 1) * this.canvas.clientWidth / 2 + distance / Math.SQRT2 - 7}px`;
+      this.dragFinger.style.top = `${(1 - point.y) * this.canvas.clientHeight / 2 + distance / Math.SQRT2}px`;
+      if (this.dragHint) this.dragHint.style.transform = `translateX(${Math.sin(this.tick / 48 * Math.PI) * 8}px)`;
     }
     this.wrapper.style.opacity = String(Math.min(1, this.elapsed / 0.25, (tutorialDuration - this.elapsed) / 2));
     if (this.renderAccumulator >= 1 / 30) {

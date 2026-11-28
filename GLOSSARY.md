@@ -103,6 +103,9 @@ The Room behind the Key door: a platform with a hole in its middle. The Height l
 The room far below the Well room, and the only place drawn as a lit diorama instead of the MONO TOWER object model: a cottage cut open toward the camera on a floating block of earth, with windows, gingham curtains, sunlight through the west window and a tilt-shift blur. Every ball keeps its size and physics and is drawn as white marble. The view whites out during the fall and clears on arrival.
 _Avoid_: garden level, bonus room
 
+**Ball stick**:
+On touch screens, a drag that starts on one's own ball: the ball rolls toward where the finger moves on screen, faster the farther it goes, and stops on release.
+
 **Speech bubble**:
 A temporary message or message editor directly above its visitor ball. Only nearby visitors receive the message. New messages appear below earlier messages, which move upward smoothly. Each message expires independently. The editor opens and closes with an animated change in size and visibility; pressing outside it cancels the draft.
 

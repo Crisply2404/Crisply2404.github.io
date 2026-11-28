@@ -239,7 +239,33 @@ a {
 }
 
 .tutorial-mobile .tutorial-inputs {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* 拖动示意：一个小球，一根手指按在它右下方左右滑动。 */
+.tutorial-drag {
+  position: relative;
+  width: 44px;
+  height: 36px;
+}
+
+.tutorial-drag-ball {
+  position: absolute;
+  left: 8px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: black;
+}
+
+.tutorial-drag .tutorial-finger {
+  position: absolute;
+  left: 15px;
+  top: 6px;
+  color: black;
+  background: white;
 }
 
 .tutorial-speech-input {

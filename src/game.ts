@@ -111,6 +111,8 @@ export class GameScene {
   private routePending = false;
   private orientation: WasdOrientation = 2;
   private path: { position: THREE.Vector3; jump: boolean }[] = [];
+  // 手机上从球开始拖动时，手指离开起点的屏幕位移。
+  private stick: THREE.Vector2 | undefined;
   private destroyed = false;
 
   public constructor(root: HTMLElement, onRoute: (path: string) => void) {
@@ -128,7 +130,10 @@ export class GameScene {
     this.controlPreview = new ControlPreview(root);
     this.controlTutorial = new ControlTutorial(root);
     this.buildScene(); this.installInput();
-    this.canvasNavigation = new CanvasNavigation(this.canvas, this.navigateToPoint, this.applyViewGesture);
+    this.canvasNavigation = new CanvasNavigation(this.canvas, this.navigateToPoint, this.applyViewGesture,
+      // 手指按在球上（边上留 12 像素好按）才算抓住了球。
+      (point) => { const ball = this.ballOnScreen(); return point.distanceTo(ball.center) <= ball.radius + 12; },
+      (offset) => { this.stick = offset; if (offset) { this.path = []; this.pending = undefined; } });
     this.speech = new SpeechBubbles(root, (text) => this.presence.speak(text), () => this.resetInput());
     this.presence = new PresenceClient(import.meta.env.VITE_PRESENCE_WS_URL as string | undefined,
       (avatars) => this.receiveAvatars(avatars), (message) => this.speech.show(message));
@@ -316,15 +321,31 @@ export class GameScene {
     return raycaster;
   }
 
+  // 自己的球在屏幕上的圆心和半径，单位是页面像素。
+  private ballOnScreen(): { center: THREE.Vector2; radius: number } {
+    const center = this.player.pos.clone().project(this.camera);
+    const bounds = this.canvas.getBoundingClientRect();
+    return {
+      center: new THREE.Vector2(bounds.left + (center.x + 1) * bounds.width / 2, bounds.top + (1 - center.y) * bounds.height / 2),
+      radius: playerRadius * bounds.height * this.camera.zoom / (this.camera.top - this.camera.bottom),
+    };
+  }
+
+  // 摇杆推动的力：手指在屏幕上往哪边，球就往画面上的那边滚。屏幕上下方向对应的地面距离被俯视压扁了，换算时还原。
+  // 离起点 12 像素以内不动，再往外 48 像素内从慢到快。
+  private stickForce(): THREE.Vector3 | undefined {
+    if (!this.stick || this.stick.length() < 12) return undefined;
+    const angle = this.cameraAngle, pitch = VIEWPORT.cameraHeight / Math.hypot(VIEWPORT.cameraDistance, VIEWPORT.cameraHeight);
+    const right = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle)), forward = new THREE.Vector3(-Math.sin(angle), 0, -Math.cos(angle));
+    const direction = right.multiplyScalar(this.stick.x).addScaledVector(forward, -this.stick.y / pitch).normalize();
+    return direction.multiplyScalar(CONFIG.moveSpeed * Math.min(1, (this.stick.length() - 12) / 48));
+  }
+
   private readonly navigateToPoint = (point: THREE.Vector2): void => {
     if (this.routePending || this.speech.editing) return;
     if (this.touchView) {
-      const center = this.player.pos.clone().project(this.camera);
-      const bounds = this.canvas.getBoundingClientRect();
-      const x = bounds.left + (center.x + 1) * bounds.width / 2;
-      const y = bounds.top + (1 - center.y) * bounds.height / 2;
-      const radius = playerRadius * bounds.height * this.camera.zoom / (this.camera.top - this.camera.bottom);
-      if (point.distanceTo(new THREE.Vector2(x, y)) <= radius) { this.speech.open(); this.updateSpeech(); return; }
+      const ball = this.ballOnScreen();
+      if (point.distanceTo(ball.center) <= ball.radius) { this.speech.open(); this.updateSpeech(); return; }
     }
     const raycaster = this.screenRay(point);
     const topHit = (ground: THREE.Object3D): THREE.Intersection | undefined =>
@@ -411,7 +432,8 @@ export class GameScene {
     const direct = new THREE.Vector2(Number(this.keys.has('d')) - Number(this.keys.has('a')), Number(this.keys.has('s')) - Number(this.keys.has('w')));
     let input = direct;
     let automatic = false;
-    if (!input.lengthSq() && this.path.length) {
+    const stick = this.stickForce();
+    if (!input.lengthSq() && !stick && this.path.length) {
       const next = this.path[0]; const delta = next.position.clone().sub(this.player.pos); delta.y = 0;
       if (next.jump && this.player.grounded && !this.automaticJump) {
         this.player.vel.x = this.player.vel.z = 0;
@@ -424,7 +446,8 @@ export class GameScene {
       } else { input = new THREE.Vector2(delta.x, delta.z); automatic = true; }
     }
     const force = new THREE.Vector3();
-    if (input.lengthSq()) {
+    if (stick) force.copy(stick);
+    else if (input.lengthSq()) {
       if (automatic) {
         force.copy(navigationForce(this.player.pos, this.player.vel, this.path[0].position));
       } else {

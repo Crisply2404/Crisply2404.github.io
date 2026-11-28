@@ -35,8 +35,8 @@ A straight, extendable passage whose configured doors are the site's entrances.
 _Avoid_: map, hub
 
 **Door**:
-A configured entrance that names a site area and has a side, position, path, and visual treatment.
-_Avoid_: link card, portal
+An opening in the wall between two Rooms, standing in both of them. Its leaf (panel and symbol) swings open on one post as the ball comes near on the proper side and is solid while shut. A site Door also names a site area with a side, position, path and visual treatment; behind it lies a Page sheet.
+_Avoid_: link card, portal, teleporter
 
 **Door graphic**:
 A title drawn in the Relief SingleLine single-stroke font with the symbols' screen-space strokes, or a content symbol in the Door's plane. Notes and Essays keep the font's kerning at the same cap height, with only the initial letter capitalized. Titles remain readable from either side. Notes uses a notebook with an elastic band and a hanging ribbon bookmark; Essays represents informal personal writing with a continuous handwritten stroke. Symbols share their own screen-space stroke width, are centered, and fit within a 38 × 38 world-unit area inside the frame unless a Door sets a larger one. Symbol Doors have opaque interiors. A Door's interior occludes by depth like a block: it hides only the part of a ball that is behind it. A Door's two posts and lintel are solid, so a ball enters only between the posts. The drum Door uses its original favicon paths as its symbol alone. The Hockey Door shows the game's table from above as its symbol alone, in its portrait orientation: rounded edge, centre line, centre circle, a goal at each end and a puck, fitted to 48 units. The old bilibili Door shows a wireframe of the project's app icon as its symbol alone, without a title: the outline and counter of a bold rounded lowercase b, and a round sticker at its upper right holding an upright "old", fitted to 53 units.
@@ -55,28 +55,34 @@ _Avoid_: user avatar, profile ball
 A vertical line of short dashes connecting an airborne Game view ball's center to the top of the first standard block below it. It appears only while the ball's lowest point is more than 1 world unit above that surface, so grounded balls look unchanged. Dashes and gaps each span 6 world units along the vertical, including round caps, and are counted upward from the surface. It uses the screen-space stroke and depth rules and applies to the local ball, Visitor balls and the Control tutorial's demonstration balls.
 _Avoid_: shadow, ground marker
 
-**Passage**:
-A Door that moves the ball to another place on the same page without changing the address. It uses the original exit gate and fades the view in from black.
-_Avoid_: portal, teleporter
+**Room**:
+One side of a Door: the outdoors (Corridor and Tower zone), the Well room, the Co-op zone, or the Page sheet behind a site Door. The ball's Room is drawn in full; a Room behind an open Door is drawn only within the Line of sight.
+
+**Line of sight**:
+The part of the Room behind an open Door that the ball can see: beyond the Door's plane and between the two sight lines from the ball through the edges of the opening. It starts as a narrow strip straight ahead, widens as the ball approaches, is half of each Room in the doorway, and narrows again behind the ball after it passes. Nothing outside it is drawn.
+_Avoid_: transition, fade, wipe
+
+**Page sheet**:
+The Room behind a site Door: a sheet lying on the ground that shows the page, with its title and one line per article, or the Door's symbol enlarged. Once the ball has walked deep enough onto it, the view turns to face the sheet and the real page replaces it.
 
 **Zone**:
-A place outside the Corridor that is more than a screen away from it and from every other Zone, reached only by a Passage or by falling. The Corridor stays what most visitors see; Zones are for visitors who go looking. Restarting returns the ball to the entry of the Zone it stands in.
+A place outside the Corridor that most visitors never see: more than a screen away, or behind a Door. It is reached by a Door or by falling, and left the same ways; falling out of the Tower zone or the Secret garden drops the ball back onto the Corridor's start. Restarting returns the ball to the entry of the Zone it stands in.
 
 **Tower zone**:
 The plaza far below the back of the Corridor's start, reached by jumping off behind the spawn. Steps wind twice around a tower to its top, so the view has to be rotated to follow them. The last checkpoint touched is where the ball restarts.
 _Avoid_: parkour level
 
 **Co-op zone**:
-A long island entered from the Tower zone's plaza. A Gate wall stands down and a Bridge appears only while a ball rests on one of their Plates, so one visitor cannot cross alone.
+A long island behind the Door on the Tower zone's plaza that shows two balls. A Gate wall stands down and a Bridge appears only while a ball rests on one of their Plates, so one visitor cannot cross alone.
 
 **Key**:
 The item hidden behind the site name in the List view. It appears as the ball pushes the name's letters away and is picked up on contact. It is remembered in the browser and shown beside the site name afterwards.
 
 **Key door**:
-The Door at the end of the Corridor showing a keyhole. With the Key it is a Passage to the Well room; without it the door is a solid panel and the keyhole shakes when the ball touches it.
+The Door at the end of the Corridor showing a keyhole. With the Key it opens onto the Well room; without it the leaf stays shut and solid, and the keyhole shakes when the ball touches it.
 
 **Well room**:
-A distant platform with a hole in its middle, reachable only through the Key door. The Height line under a ball above the hole is the only hint that something lies below.
+The Room behind the Key door: a platform with a hole in its middle. The Height line under a ball above the hole is the only hint that something lies below.
 
 **Secret garden**:
 The room far below the Well room, and the only place drawn in Frutiger Aero instead of the MONO TOWER object model: grass floor, glossy white walls, two windows with curtains, sunlight and bubbles. Balls keep their size and physics and are drawn as glass marbles. The view whites out during the fall and clears on arrival.

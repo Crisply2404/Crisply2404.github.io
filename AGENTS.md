@@ -19,7 +19,7 @@
 - 修改游戏物件或绘制逻辑时，阅读原游戏对应的完整代码与 `DESIGN.md`，同时检查 `docs/adr/0003-browser-monotower-rendering.md`。
 - 保留原游戏物件的尺寸、图案、字体、线宽、深度、遮挡与操作细节。线宽使用原游戏的 2.5 世界单位，并通过投影计算各个方向的相同显示宽度。
 - 网站场景与入口要求见 `docs/adr/0004-corridor-interaction.md`。提交消息采用 Conventional Commits。
-- 走廊以外的区域（塔区、合作区、钥匙门、井房、秘密花园）见 `docs/adr/0007-explorable-world.md`，布局集中在 `src/world.ts`。走廊保持原样，其他区域各自成区，离走廊一屏以外。秘密花园使用 Frutiger Aero 画风，是上面两条的唯一例外。
+- 走廊以外的区域（塔区、合作区、钥匙门、井房、秘密花园）见 `docs/adr/0007-explorable-world.md`，布局集中在 `src/world.ts`。走廊保持原样，其他区域各自成区，平时看不见。门是两侧相通的真门，门后的房间只按球的视线显示，没有把球单向送走的门，规则见 `docs/adr/0008-doors-and-line-of-sight.md`。秘密花园使用 Frutiger Aero 画风，是上面两条的唯一例外。
 - 各区域的全貌图不进这个公开仓库，只放在本机被忽略的 `.work/world/`。改动区域的布局以后，重新截取对应的全貌图交给用户看。
 - 按完整、可以独立审查的修改创建提交；同一轮相关修改与文档统一提交。
 

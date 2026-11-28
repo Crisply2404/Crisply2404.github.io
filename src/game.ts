@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { PresenceClient } from './presence';
-import { doors, doorPosition, fixedStep, playerRadius, spawn } from './sceneConfig';
-import type { AvatarState, DoorConfig } from './types';
+import { fixedStep, playerRadius, spawn } from './sceneConfig';
+import type { AvatarState, DoorGraphics } from './types';
 import { CONFIG, VIEWPORT, controlModeOrder, movementDirection, type WasdOrientation } from './mono/config';
 import { VisualBuilder } from './mono/objects';
 import { doorGraphics } from './mono/door-graphics';
-import { MonoRenderer } from './mono/renderer';
+import { MonoRenderer, type RenderPass } from './mono/renderer';
 import { HeightLine } from './mono/height-line';
 import { PhysicsEngine, PlayerState, physicsReady } from './mono/physics';
 import { SafetyNavigationGraph, navigationForce } from './mono/navigation';
@@ -14,10 +14,12 @@ import { ControlPreview } from './mono/control-preview';
 import { ControlTutorial } from './mono/control-tutorial';
 import { NavigationRipple } from './mono/navigation-ripple';
 import { CanvasNavigation, type ViewGesture } from './mono/canvas-navigation';
+import { createPageSheet, sheetCenterDepth } from './mono/page-sheet';
 import { SpeechBubbles } from './speech';
 import { speechRange } from './presence-rules';
-import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenSeat, inGarden, lockedDoor, mechanisms, monoBlocks, passages,
-  solidBlocks, walkableBlocks, wellArrival, wellCenter, zoneEntry, type Mechanism } from './world';
+import { entriesFor } from './content';
+import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenLevel, gardenSeat, inGarden, loopArrival, loopsToStart, mechanisms, portals,
+  roomAt, roomBlocks, sheets, solidBlocks, walkableBlocks, wellCenter, zoneEntry, type Mechanism, type Portal, type Sheet } from './world';
 import pairSymbol from './mono/icons/pair-symbol.svg?raw';
 import { Garden } from './garden';
 import { hasKey, showKeyInHeader } from './key';
@@ -25,9 +27,20 @@ import type { CheckpointMarker } from './mono/objects';
 import keyholeSymbol from './mono/icons/keyhole-symbol.svg?raw';
 
 type KeyName = 'w' | 'a' | 's' | 'd' | 'q' | 'e' | 'r' | ' ';
+type Colliders = ReturnType<PhysicsEngine['addBlocks']>;
 interface RemoteAvatar { target: AvatarState; object: THREE.Group; heightLine: HeightLine }
+// 一扇门的运行状态。gates 和 leaves 的第 0 项在门前的房间里，第 1 项在门后的房间里。
+interface DoorState {
+  portal: Portal; gates: THREE.Group[]; leaves: THREE.Object3D[];
+  tangent: THREE.Vector3; facing: number; open: number; swing: number; solid: Colliders | undefined;
+}
+// 透过一扇开着的门看到另一个房间：planes 围出视线能到的楔形，offset 是把那个房间画到门后所用的平移。
+interface DoorView { door: DoorState; other: string; offset: THREE.Vector3; planes: THREE.Plane[] }
 // 井里下落时画面变白再变回来的高度区间：在最白的时候换成花园的画面。
 const whiteStart = -200, whiteFull = -700, whiteEnd = gardenArrival.y + 140;
+// 门从球离它 130 时开始打开，离它 50 时完全打开；走进页面房间这么深以后镜头转向那张纸。
+const openFrom = 130, openSpan = 80, arriveDepth = 150, arriveSeconds = 0.9;
+const up = new THREE.Vector3(0, 1, 0);
 
 export class GameScene {
   private readonly root: HTMLElement;
@@ -49,19 +62,23 @@ export class GameScene {
   private readonly physics = new PhysicsEngine(solidBlocks);
   private readonly player = new PlayerState();
   private readonly ripple = new NavigationRipple(this.blocks);
-  private floorObjects!: THREE.Group;
+  private readonly rooms = new Map<string, THREE.Group>();
+  private readonly doors: DoorState[] = [];
   private gardenGround!: THREE.Group;
-  private readonly machines: { mechanism: Mechanism; objects: THREE.Group; marks: THREE.Mesh[]; colliders: ReturnType<PhysicsEngine['addBlocks']> | undefined }[] = [];
-  private zone: THREE.Vector3 = spawn;
+  private readonly machines: { mechanism: Mechanism; objects: THREE.Group; marks: THREE.Mesh[]; colliders: Colliders | undefined }[] = [];
   private readonly checkpointMarkers: CheckpointMarker[] = [];
-  private lockedSymbol!: THREE.Object3D;
+  private room = 'outside';
+  private view: DoorView | undefined;
+  private pending: THREE.Vector3 | undefined;
+  private arriving: { sheet: Sheet; elapsed: number; zoom: number; routed: boolean } | undefined;
+  private zone: THREE.Vector3 = spawn;
+  private respawn = spawn;
   private lockedShake = 0;
   private readonly garden: Garden;
   private gardenActive = false;
   private readonly overlay = document.createElement('div');
   private flash = 0;
   private flashWhite = false;
-  private respawn = spawn;
   private readonly mobile: MobileControls;
   private readonly controlPreview: ControlPreview;
   private readonly controlTutorial: ControlTutorial;
@@ -118,13 +135,11 @@ export class GameScene {
     this.destroyed = true; this.listenerAbort.abort(); this.presence.destroy(); window.cancelAnimationFrame(this.animationFrame);
     this.mobile.dispose(); this.canvasNavigation.dispose(); this.controlPreview.dispose(); this.controlTutorial.dispose(); this.physics.dispose();
     this.speech.destroy(); this.garden.dispose();
-    this.gardenGround.traverse((child) => { if (child instanceof THREE.Mesh) child.geometry.dispose(); });
-    this.scene.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
-        object.geometry.dispose();
-        for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
-      }
-    });
+    const geometries = new Set<THREE.BufferGeometry>();
+    for (const root of [this.scene, this.gardenGround, ...this.rooms.values(), ...this.doors.flatMap((door) => door.gates)]) {
+      root.traverse((object) => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); });
+    }
+    for (const geometry of geometries) geometry.dispose();
     this.visualBuilder.dispose(); this.rendering.dispose(); this.root.replaceChildren();
   }
 
@@ -135,33 +150,35 @@ export class GameScene {
     this.camera.updateProjectionMatrix(); this.rendering.resize(width, height);
   };
 
+  private roomGroup(room: string): THREE.Group {
+    let group = this.rooms.get(room);
+    if (!group) { group = new THREE.Group(); group.name = `Room:${room}`; this.rooms.set(room, group); }
+    return group;
+  }
+
   private buildScene(): void {
-    this.floorObjects = this.visualBuilder.createLevelMesh(monoBlocks);
-    this.scene.add(this.floorObjects, this.ripple);
+    // 每个房间一组物件。只有球所在的房间和透过开着的门看到的房间会被画出来。
+    for (const [room, blocks] of roomBlocks) {
+      const group = this.roomGroup(room);
+      group.add(this.visualBuilder.createLevelMesh(blocks));
+      this.scene.add(group);
+    }
+    this.scene.add(this.ripple);
     // 花园的地面由花园自己绘制，这份方块只用来接收点击。
     this.gardenGround = this.visualBuilder.createLevelMesh([...gardenFloor, ...gardenSeat]);
     this.gardenGround.updateMatrixWorld(true);
-    for (const door of doors) this.addDoor(door);
-    // 走廊尽头是钥匙门，门内画着钥匙孔。
-    const locked = this.visualBuilder.createSiteGate(lockedDoor, 0, { symbol: keyholeSymbol, extent: 34 });
-    locked.name = 'LockedDoor';
-    this.lockedSymbol = locked.getObjectByName('DoorSymbol')!;
-    this.scene.add(locked);
-    // 没有钥匙时门板是实心的，球只能碰到它。
-    this.solidFrame(lockedDoor, 0, !hasKey());
-    // 同一页面内的门沿用原游戏的出口门；花园里的门由花园绘制。
-    for (const passage of passages) {
-      if (passage.garden) continue;
-      const gate = this.visualBuilder.createSiteGate(passage.position, passage.angle, passage.symbol ? { symbol: pairSymbol, extent: 34 } : undefined);
-      gate.name = 'Passage';
-      this.scene.add(gate);
-      this.solidFrame(passage.position, passage.angle);
+    for (const portal of portals) this.addDoor(portal);
+    for (const sheet of sheets) {
+      const graphics = doorGraphics[sheet.door.graphics];
+      const rows = sheet.door.id === 'notes' || sheet.door.id === 'essays' ? entriesFor(sheet.door.id).length : 0;
+      this.roomGroup(sheet.room).add(createPageSheet(this.visualBuilder, sheet.origin, sheet.forward, sheet.top, graphics, rows));
     }
-    for (const position of checkpoints) {
+    for (const { room, position } of checkpoints) {
       const marker = this.visualBuilder.createCheckpoint(position);
-      this.checkpointMarkers.push(marker); this.scene.add(marker);
+      this.checkpointMarkers.push(marker); this.roomGroup(room).add(marker);
     }
     // 合作区的机关：闸墙一开始立着，断桥一开始没有。踏板画成两层方框，踩住时里面一层消失。
+    const coop = this.roomGroup('coop');
     for (const mechanism of mechanisms) {
       const objects = this.visualBuilder.createLevelMesh(mechanism.blocks);
       const marks = mechanism.plates.map((plate) => {
@@ -171,35 +188,40 @@ export class GameScene {
           return this.visualBuilder.createStroke(corners.map((point, index) => [point, corners[(index + 1) % 4]]));
         };
         const mark = square(7);
-        this.scene.add(square(14), mark);
+        coop.add(square(14), mark);
         return mark;
       });
-      this.scene.add(objects);
+      coop.add(objects);
       this.machines.push({ mechanism, objects, marks, colliders: mechanism.kind === 'wall' ? this.physics.addBlocks(mechanism.blocks) : undefined });
     }
     this.localAvatar.position.copy(spawn); this.scene.add(this.localAvatar);
     this.player.place(spawn);
   }
 
-  // 门框的两根立柱和横梁是实心的，球不会穿过门框的线；panel 为真时整块门板也是实心的。
-  // position 是球站在门前时球心的位置，angle 是门绕竖直方向转过的角度（0 或 90 度）。
-  private solidFrame(position: THREE.Vector3, angle: number, panel = false): void {
-    const base = position.clone().setY(position.y - playerRadius);
-    const along = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
-    const half = CONFIG.thickness / 2;
-    const extent = (length: number, height: number): THREE.Vector3 =>
-      new THREE.Vector3(Math.abs(along.x) * length + half, height, Math.abs(along.z) * length + half);
-    for (const side of [-29, 29]) this.physics.addBox(base.clone().addScaledVector(along, side).setY(base.y + 36), extent(0, 36));
-    this.physics.addBox(base.clone().setY(base.y + 72), extent(29, half));
-    if (panel) this.physics.addBox(base.clone().setY(base.y + 36), extent(29, 36));
+  // 一扇门在门前和门后的房间里各立一次：同样的门框、门扇和图形。门框的立柱和横梁是实心的。
+  private addDoor(portal: Portal): void {
+    const angle = portal.normal.x !== 0 ? Math.PI / 2 : 0;
+    const graphics: DoorGraphics = portal.door ? doorGraphics[portal.door.graphics]
+      : { symbol: portal.kind === 'key' ? keyholeSymbol : pairSymbol, extent: 34 };
+    const tangent = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
+    const facing = portal.normal.dot(new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)));
+    const places = [{ room: portal.front, position: portal.position }, { room: portal.back, position: portal.twin }];
+    const gates = places.map(({ room, position }) => {
+      const gate = this.visualBuilder.createSiteGate(position, angle, graphics);
+      gate.name = `Gate:${portal.id}`;
+      this.roomGroup(room).add(gate);
+      const base = position.clone().setY(position.y - playerRadius);
+      for (const side of [-29, 29]) this.physics.addBox(base.clone().addScaledVector(tangent, side).setY(base.y + 36), this.frameExtent(tangent, 0, 36));
+      this.physics.addBox(base.clone().setY(base.y + 72), this.frameExtent(tangent, 29, CONFIG.thickness / 2));
+      return gate;
+    });
+    this.doors.push({ portal, gates, leaves: gates.map((gate) => gate.getObjectByName('DoorLeaf')!), tangent, facing, open: 0, swing: 1, solid: undefined });
   }
 
-  private addDoor(door: DoorConfig): void {
-    const position = doorPosition(door);
-    const group = this.visualBuilder.createSiteGate(position, Math.PI / 2, doorGraphics[door.graphics]);
-    group.userData.door = door;
-    this.scene.add(group);
-    this.solidFrame(position, Math.PI / 2);
+  // 沿门的宽度方向长 length、高 height 的薄长方体的半边长，厚度是线宽。
+  private frameExtent(tangent: THREE.Vector3, length: number, height: number): THREE.Vector3 {
+    const half = CONFIG.thickness / 2;
+    return new THREE.Vector3(Math.abs(tangent.x) * length + half, height, Math.abs(tangent.z) * length + half);
   }
 
   private installInput(): void {
@@ -225,7 +247,7 @@ export class GameScene {
       const key = keyMap[event.key.toLowerCase()]; if (!key) return; event.preventDefault();
       if (key === 'q') this.targetCameraAngle += Math.PI / 2; else if (key === 'e') this.targetCameraAngle -= Math.PI / 2; else if (key === 'r') this.resetPlayer(); else this.keys.add(key);
       if (key === ' ') this.setJump(true);
-      if (['w', 'a', 's', 'd'].includes(key)) this.path = [];
+      if (['w', 'a', 's', 'd'].includes(key)) { this.path = []; this.pending = undefined; }
     }, { signal: this.listenerAbort.signal });
     window.addEventListener('keyup', (event) => { const key = keyMap[event.key.toLowerCase()]; if (key) { this.keys.delete(key); if (key === ' ') this.setJump(false); } }, { signal: this.listenerAbort.signal });
     window.addEventListener('blur', () => this.resetInput(), { signal: this.listenerAbort.signal });
@@ -250,13 +272,39 @@ export class GameScene {
       if (point.distanceTo(new THREE.Vector2(x, y)) <= radius) { this.speech.open(); this.updateSpeech(); return; }
     }
     const raycaster = this.screenRay(point);
-    const hit = raycaster.intersectObject((this.gardenActive ? this.gardenGround : this.floorObjects).getObjectByName('BlackBlocks')!, false)[0];
-    if (!hit || !hit.face || hit.face.normal.y < 0.99) return;
-    const target = hit.point.clone();
-    target.y += playerRadius + 0.02;
-    const path = this.navigation.findPath(this.player.pos.clone(), target);
-    if (path.length) { this.path = path; this.ripple.show(hit.point); }
+    const topHit = (ground: THREE.Object3D): THREE.Intersection | undefined =>
+      raycaster.intersectObject(ground.getObjectByName('BlackBlocks')!, false).find((hit) => hit.face && hit.face.normal.y > 0.99);
+    if (this.gardenActive) {
+      const hit = topHit(this.gardenGround);
+      if (hit) this.walkTo(hit.point.clone().setY(hit.point.y + playerRadius + 0.02), hit.point);
+      return;
+    }
+    // 自己房间里被门后的景象盖住的地面点不到；门后的房间只有看得见的那一片点得到。
+    const view = this.view;
+    const seen = (position: THREE.Vector3): boolean => Boolean(view?.planes.every((plane) => plane.distanceToPoint(position) >= 0));
+    const here = topHit(this.roomGroup(this.room));
+    const beyond = view ? topHit(this.roomGroup(view.other)) : undefined;
+    if (view && beyond && seen(beyond.point) && (!here || seen(here.point) || beyond.distance < here.distance)) {
+      // 点在门后：先走到门前，穿过门洞，过门以后再走向那个点。
+      const { portal } = view.door;
+      const front = this.room === portal.front;
+      const center = front ? portal.position : portal.twin;
+      const toward = portal.normal.clone().multiplyScalar(front ? -1 : 1);
+      const approach = this.navigation.findPath(this.player.pos.clone(), center.clone().addScaledVector(toward, -24));
+      this.path = [...approach, { position: center.clone().addScaledVector(toward, 26), jump: false }];
+      this.pending = beyond.point.clone().sub(view.offset).setY(beyond.point.y - view.offset.y + playerRadius + 0.02);
+      this.ripple.position.copy(view.offset); this.ripple.show(beyond.point);
+      return;
+    }
+    if (here && !(view && seen(here.point))) this.walkTo(here.point.clone().setY(here.point.y + playerRadius + 0.02), here.point);
   };
+
+  private walkTo(target: THREE.Vector3, mark: THREE.Vector3): void {
+    const path = this.navigation.findPath(this.player.pos.clone(), target);
+    if (!path.length) return;
+    this.path = path; this.pending = undefined;
+    this.ripple.position.set(0, 0, 0); this.ripple.show(mark);
+  }
 
   private readonly applyViewGesture = (gesture: ViewGesture): void => {
     if (this.routePending || this.speech.editing) return;
@@ -290,9 +338,9 @@ export class GameScene {
     const x = THREE.MathUtils.clamp(point.x, -1 + 2 * horizontalMargin / width, 1 - 2 * horizontalMargin / width);
     const y = THREE.MathUtils.clamp(point.y, -1 + 2 * bottomMargin / height, 1 - 2 * topMargin / height);
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1).setY(0);
+    const lift = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1).setY(0);
     const shift = right.multiplyScalar((point.x - x) * halfWidth)
-      .addScaledVector(up, (point.y - y) * halfHeight / up.lengthSq());
+      .addScaledVector(lift, (point.y - y) * halfHeight / lift.lengthSq());
     this.viewOffset.add(shift); this.camera.position.add(shift); this.camera.updateMatrixWorld();
   }
 
@@ -328,12 +376,21 @@ export class GameScene {
         force.set(x, 0, z).normalize().multiplyScalar(CONFIG.moveSpeed);
       }
     }
-    if (!this.physics.step(this.player, force) || this.player.pos.y < fallLimit(this.player.pos)) this.resetPlayer();
+    const previous = this.player.pos.clone();
+    if (!this.physics.step(this.player, force)) this.resetPlayer();
+    else if (loopsToStart(this.player.pos)) this.loopToStart();
+    else if (this.player.pos.y < fallLimit(this.player.pos)) this.resetPlayer();
+    else this.crossDoors(previous);
+    this.room = roomAt(this.player.pos);
     this.wasMoving = input.lengthSq() > 0; this.localAvatar.position.copy(this.player.pos);
-    for (const remote of this.remoteAvatars.values()) remote.object.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), 0.22);
+    for (const remote of this.remoteAvatars.values()) {
+      const target = new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z);
+      // 访客穿过门时位置会跳到另一个房间，这时直接放过去。
+      if (remote.object.position.distanceTo(target) > 200) remote.object.position.copy(target); else remote.object.position.lerp(target, 0.22);
+    }
     this.resolveAvatarOverlap();
-    this.updateRespawn(); this.updateMechanisms();
-    if (!this.speech.editing) this.checkDestinations();
+    this.updateRespawn(); this.updateMechanisms(); this.updateDoors();
+    if (!this.speech.editing) this.checkArrival();
     const rounded = (value: number): number => Math.round(value * 10) / 10;
     this.presence.publish({ x: rounded(this.player.pos.x), y: rounded(this.player.pos.y), z: rounded(this.player.pos.z),
       vx: rounded(this.player.vel.x), vy: rounded(this.player.vel.y), vz: rounded(this.player.vel.z) });
@@ -356,32 +413,75 @@ export class GameScene {
     this.localAvatar.position.copy(this.player.pos);
   }
 
-  private atDestination(position: THREE.Vector3): boolean {
-    return this.player.grounded && Math.abs(this.player.pos.y - position.y) < 4 && Math.hypot(this.player.pos.x - position.x, this.player.pos.z - position.z) < 24;
-  }
-
-  private checkDestinations(): void {
-    if (this.routePending) return;
-    for (const door of doors) {
-      if (this.atDestination(doorPosition(door))) {
-        this.routePending = true;
-        this.resetInput(); this.player.vel.set(0, 0, 0);
-        this.onRoute(door.path);
+  // 球从门洞里越过门所在的平面时，被平移到同一扇门在另一个房间里的位置。两边画出来的景象相同，所以看不出跳动。
+  private crossDoors(previous: THREE.Vector3): void {
+    for (const door of this.doors) {
+      if (door.open <= 0) continue;
+      const { portal } = door;
+      const front = this.room === portal.front;
+      if (!front && this.room !== portal.back) continue;
+      const center = front ? portal.position : portal.twin;
+      const offset = this.player.pos.clone().sub(center);
+      if (Math.abs(offset.dot(door.tangent)) > 29 || Math.abs(offset.y) > 90) continue;
+      const before = previous.clone().sub(center).dot(portal.normal), after = offset.dot(portal.normal);
+      if (front ? before >= 0 && after < 0 : before <= 0 && after > 0) {
+        this.player.pos.add(front ? portal.twin.clone().sub(portal.position) : portal.position.clone().sub(portal.twin));
+        this.ripple.position.set(0, 0, 0);
+        this.automaticJump = false;
+        this.path = this.pending ? this.navigation.findPath(this.player.pos.clone(), this.pending) : [];
+        this.pending = undefined;
         return;
       }
     }
-    for (const passage of passages) if (this.atDestination(passage.position)) { this.teleport(passage.target); return; }
-    if (this.atDestination(lockedDoor)) {
-      if (hasKey()) this.teleport(wellArrival);
-      else if (this.lockedShake <= 0) this.lockedShake = 0.45;
-    }
   }
 
-  // 同一页面内换地方：球直接出现在目标位置，画面从黑色淡入。
-  private teleport(target: THREE.Vector3): void {
-    this.player.place(target); this.resetInput(); this.viewOffset.set(0, 0, 0);
-    this.localAvatar.position.copy(target);
-    this.flash = 1; this.flashWhite = this.gardenActive;
+  // 球走近一扇能开的门，门扇绕立柱转开；离开以后关上。关着的门扇是实心的，钥匙门没有钥匙时一直关着。
+  private updateDoors(): void {
+    for (const door of this.doors) {
+      const { portal } = door;
+      const front = this.room === portal.front;
+      let open = 0;
+      if ((front || this.room === portal.back) && !(portal.kind === 'key' && !hasKey())) {
+        const offset = this.player.pos.clone().sub(front ? portal.position : portal.twin);
+        const depth = offset.dot(portal.normal);
+        // 门只为站在自己这一侧的球打开：门前的房间里要在门的正面，门后的房间里要在门的背面。
+        if ((front ? depth > -2 : depth < 2) && Math.abs(offset.y) < 90) {
+          open = THREE.MathUtils.clamp((openFrom - Math.hypot(offset.x, offset.z)) / openSpan, 0, 1);
+        }
+      }
+      // 门扇朝背离球的一侧转开，开着的过程中保持这个方向。
+      if (open > 0 && door.open === 0) door.swing = (front ? 1 : -1) * door.facing;
+      door.open = open;
+      for (const leaf of door.leaves) leaf.rotation.y = Math.PI / 2 * open * door.swing;
+      if (open >= 0.9 && door.solid) {
+        this.physics.removeBlocks(door.solid); door.solid = undefined;
+      } else if (open < 0.9 && !door.solid) {
+        door.solid = [portal.position, portal.twin].map((position) =>
+          this.physics.addBox(position.clone().setY(position.y - playerRadius + 36), this.frameExtent(door.tangent, 29, 36)));
+      }
+    }
+    // 没有钥匙时碰到钥匙门，钥匙孔晃一下。
+    const key = this.doors.find((door) => door.portal.kind === 'key')!;
+    const touching = this.room === 'outside' && this.player.grounded && Math.abs(this.player.pos.y - key.portal.position.y) < 4
+      && Math.hypot(this.player.pos.x - key.portal.position.x, this.player.pos.z - key.portal.position.z) < 24;
+    if (touching && !hasKey() && this.lockedShake <= 0) this.lockedShake = 0.45;
+  }
+
+  // 在页面房间里往纸上走得够深，镜头转成正对这张纸，然后换成真正的页面。
+  private checkArrival(): void {
+    const sheet = sheets.find((candidate) => candidate.room === this.room);
+    if (!sheet || this.arriving || !this.player.grounded) return;
+    if (this.player.pos.clone().sub(sheet.origin).dot(sheet.forward) < arriveDepth) return;
+    this.routePending = true;
+    this.resetInput(); this.player.vel.set(0, 0, 0);
+    this.arriving = { sheet, elapsed: 0, zoom: this.camera.zoom, routed: false };
+  }
+
+  // 从塔区广场或花园掉出去的球，从走廊起点的上方掉回来。
+  private loopToStart(): void {
+    this.flashWhite = this.gardenActive; this.flash = this.gardenActive ? 1 : 0;
+    this.player.pos.copy(loopArrival); this.player.vel.set(0, -12, 0);
+    this.resetInput(); this.viewOffset.set(0, 0, 0);
   }
 
   // 重来的位置：站在哪个区域里就是那个区域的入口，走廊上是起点；碰到旗子以后是那面旗子。
@@ -391,9 +491,9 @@ export class GameScene {
       const entry = zoneEntry(position);
       // 换了区域才回到入口，同一个区域里碰过的旗子一直有效。
       if (entry && entry !== this.zone) { this.zone = entry; this.respawn = entry; }
-      for (const checkpoint of checkpoints) if (position.distanceTo(checkpoint) < 30) this.respawn = checkpoint;
+      for (const checkpoint of checkpoints) if (position.distanceTo(checkpoint.position) < 30) this.respawn = checkpoint.position;
     }
-    this.checkpointMarkers.forEach((marker, index) => marker.setActive(this.respawn === checkpoints[index]));
+    this.checkpointMarkers.forEach((marker, index) => marker.setActive(this.respawn === checkpoints[index].position));
   }
 
   // 踏板上有球就算踩住：闸墙撤掉，断桥出现；球都离开以后恢复原样。访客的位置来自 presence，每个浏览器各自计算。
@@ -417,42 +517,117 @@ export class GameScene {
   }
 
   private setJump(pressed: boolean): void { if (this.routePending) return; this.player.jump(pressed, this.jumpPressed); this.jumpPressed = pressed; }
-  private resetInput(): void { this.keys.clear(); this.mobile?.reset(); this.canvasNavigation?.reset(); this.jumpPressed = this.wasMoving = this.automaticJump = false; this.player.jumpBuffer = 0; this.path = []; }
+  private resetInput(): void { this.keys.clear(); this.mobile?.reset(); this.canvasNavigation?.reset(); this.jumpPressed = this.wasMoving = this.automaticJump = false; this.player.jumpBuffer = 0; this.path = []; this.pending = undefined; }
   private resetPlayer(): void { this.player.place(this.respawn); this.resetInput(); }
+
+  // 球透过开着的门能看到的那一片：门所在的平面以外，并且夹在从球心穿过门洞两侧的两条视线之间。
+  // 门开到多大，门洞就按多大算；球站在门框里时，门后的半边全部看得见。
+  private doorView(): DoorView | undefined {
+    const door = this.doors.filter((candidate) => candidate.open > 0.02
+      && (candidate.portal.front === this.room || candidate.portal.back === this.room)).sort((a, b) => b.open - a.open)[0];
+    if (!door) return undefined;
+    const { portal } = door;
+    const front = this.room === portal.front;
+    const center = front ? portal.position : portal.twin;
+    const toward = portal.normal.clone().multiplyScalar(front ? -1 : 1);
+    const planes = [new THREE.Plane().setFromNormalAndCoplanarPoint(toward, center)];
+    const eye = this.player.pos.clone().setY(center.y);
+    if (eye.clone().sub(center).dot(toward) < -2) {
+      const posts = [-1, 1].map((side) => center.clone().addScaledVector(door.tangent, side * 29 * door.open));
+      posts.forEach((post, index) => {
+        const sight = post.clone().sub(eye);
+        const normal = new THREE.Vector3(sight.z, 0, -sight.x).normalize();
+        if (normal.dot(posts[1 - index].clone().sub(eye)) < 0) normal.negate();
+        planes.push(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, eye));
+      });
+    }
+    while (planes.length < 3) planes.push(new THREE.Plane(up, 1e9));
+    const offset = front ? portal.position.clone().sub(portal.twin) : portal.twin.clone().sub(portal.position);
+    return { door, other: front ? portal.back : portal.front, offset, planes };
+  }
 
   private render(delta: number): void {
     this.cameraAngle = THREE.MathUtils.damp(this.cameraAngle, this.targetCameraAngle, 18, delta);
     const center = this.player.pos.clone().add(this.viewOffset);
-    this.camera.position.set(center.x + Math.sin(this.cameraAngle) * VIEWPORT.cameraDistance, center.y + VIEWPORT.cameraHeight, center.z + Math.cos(this.cameraAngle) * VIEWPORT.cameraDistance);
+    const eye = new THREE.Vector3(Math.sin(this.cameraAngle) * VIEWPORT.cameraDistance, VIEWPORT.cameraHeight, Math.cos(this.cameraAngle) * VIEWPORT.cameraDistance);
+    this.camera.up.copy(up);
+    if (this.arriving) {
+      // 镜头从斜上方转到纸的正上方，纸的远端在画面上方，标题转成正的。
+      const { sheet } = this.arriving;
+      this.arriving.elapsed += delta;
+      const amount = THREE.MathUtils.smootherstep(this.arriving.elapsed / arriveSeconds, 0, 1);
+      center.lerp(sheet.origin.clone().addScaledVector(sheet.forward, sheetCenterDepth), amount);
+      eye.lerp(new THREE.Vector3(0, Math.hypot(VIEWPORT.cameraDistance, VIEWPORT.cameraHeight), 0), amount);
+      this.camera.up.lerp(sheet.top, amount).normalize();
+      this.camera.zoom = THREE.MathUtils.lerp(this.arriving.zoom, (this.camera.right - this.camera.left) / 300, amount);
+      this.camera.updateProjectionMatrix();
+      if (this.arriving.elapsed >= arriveSeconds + 0.12 && !this.arriving.routed) {
+        this.arriving.routed = true;
+        this.onRoute(sheet.door.path);
+      }
+    }
+    this.camera.position.copy(center).add(eye);
     this.camera.lookAt(center); this.localAvatar.quaternion.copy(this.camera.quaternion); for (const remote of this.remoteAvatars.values()) remote.object.quaternion.copy(this.camera.quaternion);
     this.localHeightLine.update(); for (const remote of this.remoteAvatars.values()) remote.heightLine.update();
     this.camera.updateMatrixWorld();
-    this.keepPlayerVisible();
+    if (!this.arriving) this.keepPlayerVisible();
     this.ripple.update(delta);
     this.lockedShake = Math.max(0, this.lockedShake - delta);
-    this.lockedSymbol.position.x = Math.sin(this.lockedShake * 60) * 2.2 * this.lockedShake / 0.45;
+    for (const door of this.doors) if (door.portal.kind === 'key') {
+      for (const leaf of door.leaves) leaf.getObjectByName('DoorSymbol')!.position.x = 29 + Math.sin(this.lockedShake * 60) * 2.2 * this.lockedShake / 0.45;
+    }
+    // 访客的球放进它所在的房间，和那个房间一起画、一起被视线裁剪。
+    for (const remote of this.remoteAvatars.values()) {
+      const group = this.roomGroup(roomAt(remote.object.position));
+      if (remote.object.parent !== group) group.add(remote.object);
+    }
+    // 开着的门由自己这一侧的那一份画出来，不受裁剪；另一个房间里的那一份和它重合，不画。
+    this.view = this.gardenActive ? undefined : this.doorView();
+    for (const group of this.rooms.values()) group.position.set(0, 0, 0);
+    if (this.view) this.roomGroup(this.view.other).position.copy(this.view.offset);
+    for (const door of this.doors) {
+      const active = this.view?.door === door;
+      door.gates.forEach((gate, index) => {
+        const room = index === 0 ? door.portal.front : door.portal.back;
+        const parent = active && room === this.room ? this.scene : this.roomGroup(room);
+        if (gate.parent !== parent) parent.add(gate);
+        gate.visible = !(active && room !== this.room);
+      });
+    }
     const avatars = [this.localAvatar, ...[...this.remoteAvatars.values()].map((remote) => remote.object)];
+    this.scene.updateMatrixWorld(true);
     for (const marker of this.checkpointMarkers) marker.update(this.camera, avatars, delta, this.root.clientHeight);
     this.scene.updateMatrixWorld(true);
-    // 掉进井里以后画面变白，在最白的时候换成花园的画面，快到地面时再清晰起来。
+    // 掉进井里以后画面变白，在最白的时候换成花园的画面，快到地面时再清晰起来；从花园的门洞掉出去时同样变白。
     const position = this.player.pos;
     const inColumn = Math.abs(position.x - wellCenter.x) < 260 && Math.abs(position.z - wellCenter.z) < 260;
-    const garden = inColumn && position.y < whiteFull;
+    const nearGarden = Math.hypot(position.x - wellCenter.x, position.z - wellCenter.z) < 2400 && position.y < whiteFull;
+    const garden = this.gardenActive ? nearGarden : inColumn && position.y < whiteFull;
     if (garden !== this.gardenActive) {
       this.gardenActive = garden;
       this.rendering.renderer.outputColorSpace = garden ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
     }
-    const white = !inColumn ? 0 : position.y > whiteFull
-      ? THREE.MathUtils.clamp((whiteStart - position.y) / (whiteStart - whiteFull), 0, 1)
-      : THREE.MathUtils.clamp((position.y - whiteEnd) / 300, 0, 1);
-    this.flash = Math.max(0, this.flash - delta / 0.4);
+    const floor = gardenLevel * 40;
+    const white = this.gardenActive
+      ? Math.max(THREE.MathUtils.clamp((position.y - whiteEnd) / 300, 0, 1), THREE.MathUtils.clamp((floor - 40 - position.y) / 200, 0, 1))
+      : inColumn ? THREE.MathUtils.clamp((whiteStart - position.y) / (whiteStart - whiteFull), 0, 1) : 0;
+    this.flash = Math.max(0, this.flash - delta / 0.5);
     this.overlay.style.background = white > 0 || this.flashWhite ? '#fff' : '#000';
     this.overlay.style.opacity = String(Math.max(white, this.flash));
     if (this.gardenActive) {
       const balls = [{ id: this.presence.identity, position, local: true }];
       for (const [id, remote] of this.remoteAvatars) if (inGarden(remote.object.position)) balls.push({ id, position: remote.object.position, local: false });
       this.garden.render(this.camera, balls, delta);
-    } else this.rendering.render(this.scene, this.camera);
+    } else {
+      const here = this.roomGroup(this.room);
+      const free = [this.localAvatar, this.ripple, ...this.doors.flatMap((door) => door.gates.filter((gate) => gate.parent === this.scene))];
+      const passes: RenderPass[] = this.view ? [
+        { objects: [here], mode: 2, planes: this.view.planes },
+        { objects: [this.roomGroup(this.view.other)], mode: 1, planes: this.view.planes },
+        { objects: free, mode: 0 },
+      ] : [{ objects: [here, ...free], mode: 0 }];
+      this.rendering.render(this.scene, this.camera, passes);
+    }
     this.controlPreview.update(this.camera, this.targetCameraAngle, delta, this.root.clientHeight);
     this.controlTutorial.update(delta, this.orientation);
     this.updateSpeech();
@@ -471,17 +646,28 @@ export class GameScene {
     positions.set(this.presence.identity, localMessage);
     for (const [id, remote] of this.remoteAvatars) {
       if (this.player.pos.distanceTo(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z)) <= speechRange) {
-        positions.set(id, project(remote.object.position));
+        positions.set(id, project(remote.object.getWorldPosition(new THREE.Vector3())));
       }
     }
     this.speech.update(project(this.player.pos), positions, this.presence.identity);
   }
 
   private receiveAvatars(avatars: Map<string, AvatarState>): void {
-    for (const [id, avatar] of avatars) { let remote = this.remoteAvatars.get(id); if (!remote) { const object = this.visualBuilder.createPlayerMesh(); const heightLine = new HeightLine(this.visualBuilder, this.blocks); object.add(heightLine); remote = { target: avatar, object, heightLine }; remote.object.position.set(avatar.x, avatar.y, avatar.z); this.remoteAvatars.set(id, remote); this.scene.add(remote.object); } else remote.target = avatar; }
+    for (const [id, avatar] of avatars) {
+      let remote = this.remoteAvatars.get(id);
+      if (!remote) {
+        const object = this.visualBuilder.createPlayerMesh();
+        const heightLine = new HeightLine(this.visualBuilder, this.blocks);
+        object.add(heightLine);
+        remote = { target: avatar, object, heightLine };
+        object.position.set(avatar.x, avatar.y, avatar.z);
+        this.remoteAvatars.set(id, remote);
+        this.roomGroup(roomAt(object.position)).add(object);
+      } else remote.target = avatar;
+    }
     for (const [id, remote] of this.remoteAvatars) if (!avatars.has(id)) {
       this.speech.remove(id);
-      this.scene.remove(remote.object);
+      remote.object.removeFromParent();
       const geometries = new Set<THREE.BufferGeometry>();
       remote.object.traverse((object) => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); });
       for (const geometry of geometries) geometry.dispose();

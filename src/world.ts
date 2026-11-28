@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import type { BlockData } from './mono/blocks';
-import { corridorBlocks, corridorEndZ, corridorStartZ, spawn } from './sceneConfig';
+import type { DoorConfig } from './types';
+import { corridorBlocks, corridorEndZ, corridorStartZ, doorPosition, doors, spawn } from './sceneConfig';
 
-// 走廊以外的区域。每个区域离走廊和其他区域都很远，互相看不见，只能经由门或者掉下去到达。
-// 坐标为方块格，世界坐标是格坐标乘 40；规则见 docs/adr/0007-explorable-world.md。
+// 走廊以外的世界。规则见 docs/adr/0007-explorable-world.md 和 docs/adr/0008-doors-and-line-of-sight.md。
+// 坐标为方块格，世界坐标是格坐标乘 40。每个房间有自己的一片坐标，互相离得很远；
+// 门把两个房间接在一起：同一扇门在两个房间里各有一个位置，球穿过门时被平移到另一个房间。
 const standard = (gx: number, gy: number, gz: number): BlockData => ({ gx, gy, gz, type: 'standard' });
 const spike = (gx: number, gy: number, gz: number): BlockData => ({ gx, gy, gz, type: 'spike' });
 function slab(x0: number, x1: number, gy: number, z0: number, z1: number, skip: (gx: number, gz: number) => boolean = () => false): BlockData[] {
@@ -15,12 +17,11 @@ function slab(x0: number, x1: number, gy: number, z0: number, z1: number, skip: 
 export const standing = (gx: number, gy: number, gz: number): THREE.Vector3 => new THREE.Vector3(gx * 40, gy * 40 + 40.02, gz * 40);
 
 // 塔区：走廊起点后方正下方 50 格处的广场，广场上立着一座塔。从走廊起点向后跳下去就到这里。
-// 台阶绕着塔身转两圈升到塔顶，转到塔背面时要旋转镜头才看得见。
+// 台阶绕着塔身转两圈升到塔顶，转到塔背面时要旋转镜头才看得见。它和走廊同属室外。
 const plazaLevel = -50;
 const towerCenter = { gx: 0, gz: 12 };
 const towerHeight = 14;
-const plazaBlocks = slab(-5, 5, plazaLevel, 3, 17);
-const coreBlocks = Array.from({ length: towerHeight }, (_, index) => slab(-1, 1, plazaLevel + 1 + index, 11, 13)).flat();
+const towerTop = plazaLevel + towerHeight;
 // 塔身外一圈 16 格，从离默认镜头最近的角开始，先经过朝向镜头的一面。
 const ring: readonly [number, number][] = [[2, 2], [1, 2], [0, 2], [-1, 2], [-2, 2], [-2, 1], [-2, 0], [-2, -1],
   [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [2, -1], [2, 0], [2, 1]];
@@ -29,17 +30,17 @@ const lapHeights = [
   [1, 1, 2, 2, 3, 0, 4, 4, 5, 0, 5, 6, 6, 0, 7, 7],
   [8, 0, 0, 8, 9, 9, 9, 0, 10, 0, 0, 11, 11, 0, 12, 13],
 ];
-const stepBlocks = lapHeights.flatMap((heights) => heights.flatMap((height, index) => height
-  ? [standard(towerCenter.gx + ring[index][0], plazaLevel + height, towerCenter.gz + ring[index][1])] : []));
 const towerBlocks: BlockData[] = [
-  ...plazaBlocks, ...coreBlocks, ...stepBlocks,
+  ...slab(-5, 5, plazaLevel, 3, 17),
+  ...Array.from({ length: towerHeight }, (_, index) => slab(-1, 1, plazaLevel + 1 + index, 11, 13)).flat(),
+  ...lapHeights.flatMap((heights) => heights.flatMap((height, index) => height
+    ? [standard(towerCenter.gx + ring[index][0], plazaLevel + height, towerCenter.gz + ring[index][1])] : [])),
   // 第一圈末尾向外伸出的平台，旗子立在它的正中。
   standard(3, plazaLevel + 7, 12), standard(3, plazaLevel + 7, 13),
   // 第二圈台阶上的尖刺，要跳过去。
   spike(-2, plazaLevel + 10, 13),
 ];
-export const towerArrival = standing(0, plazaLevel, 4);
-const towerTop = plazaLevel + towerHeight;
+export const towerArrival = standing(0, plazaLevel, 5);
 
 // 合作区：一条沿中轴排开的长岛。闸墙挡在两个院子之间，断桥只在有球踩着踏板时出现，一个人过不去。
 const coopX = -80;
@@ -51,7 +52,6 @@ const coopBlocks: BlockData[] = [
   ...slab(coopX, coopX, 0, -32, -29),
   ...slab(coopX - 2, coopX + 2, 0, -37, -33),
 ];
-export const coopArrival = standing(coopX, 0, 3);
 // 机关：plates 里任意一块踏板上有球时算作踩住。wall 平时立着、踩住时撤掉；bridge 平时没有、踩住时出现。
 export interface Mechanism { kind: 'wall' | 'bridge'; plates: readonly THREE.Vector3[]; blocks: readonly BlockData[] }
 export const mechanisms: readonly Mechanism[] = [
@@ -61,64 +61,108 @@ export const mechanisms: readonly Mechanism[] = [
   { kind: 'bridge', plates: [standing(coopX + 2, 0, -15), standing(coopX, 0, -26)], blocks: slab(coopX - 1, coopX + 1, 0, -23, -19) },
 ];
 
-// 钥匙门在走廊尽头。门后是井房：一块中间有洞的平台。
-export const lockedDoor = new THREE.Vector3(0, spawn.y, corridorEndZ + 20);
-const wellBlocks = slab(58, 63, 0, -3, 2, (gx, gz) => (gx === 60 || gx === 61) && (gz === -1 || gz === 0));
-export const wellArrival = standing(63, 0, -0.5);
-export const wellCenter = new THREE.Vector3(60.5 * 40, 0, -0.5 * 40);
+// 井房：一块中间有洞的平台，钥匙门的另一侧。
+// 洞离门三格远，进门以后先有一段平地。
+const wellBlocks = slab(57, 63, 0, -6, 2, (gx, gz) => gx >= 59 && gx <= 61 && gz >= -4 && gz <= -2);
+export const wellCenter = new THREE.Vector3(60 * 40, 0, -3 * 40);
 
 // 秘密花园在井的正下方。地面和坐台参与物理和寻路，由花园自己的画面绘制；围墙只参与物理。
+// 北墙上有一个两格宽的门洞，走出去就掉进天空。
 export const gardenLevel = -40;
 export const gardenFloor: readonly BlockData[] = slab(56, 65, gardenLevel, -5, 4);
-export const gardenWalls: readonly BlockData[] = [1, 2, 3, 4].flatMap((height) =>
-  slab(55, 66, gardenLevel + height, -6, 5, (gx, gz) => gx > 55 && gx < 66 && gz > -6 && gz < 5));
+export const gardenDoor = { from: 63, to: 64 };
+export const gardenWalls: readonly BlockData[] = [1, 2, 3, 4].flatMap((height) => slab(55, 66, gardenLevel + height, -6, 5,
+  (gx, gz) => (gx > 55 && gx < 66 && gz > -6 && gz < 5) || (height < 4 && gz === -6 && gx >= gardenDoor.from && gx <= gardenDoor.to)));
 // 窗边的坐台和墙角的花盆：一格高的方块，球可以跳上去。
 export const gardenSeat: readonly BlockData[] = [...slab(56, 56, gardenLevel + 1, -3, 1), standard(56, gardenLevel + 1, -5)];
 export const gardenArrival = new THREE.Vector3(wellCenter.x, gardenLevel * 40 + 40.02, wellCenter.z);
 export const gardenBounds = new THREE.Box3(
   new THREE.Vector3(56 * 40 - 20, gardenLevel * 40 + 20, -5 * 40 - 20), new THREE.Vector3(65 * 40 + 20, gardenLevel * 40 + 240, 4 * 40 + 20));
 
-// 检查点的旗子立在平台正中，底座的方框四周留有空地。
-export const checkpoints: readonly THREE.Vector3[] = [
-  standing(2.5, plazaLevel + 7, 12.5), standing(0, towerTop, 12), standing(coopX, 0, -35),
+// 页面房间：每扇站点入口门的另一侧是一张铺在地上的“纸”，五格宽、七格深，纸上画着那个页面。
+// forward 是从门往纸里走的方向；top 是页面上方所指的方向，每张纸都朝 -x，这样从默认镜头看过去字是正的。
+export interface Sheet { room: string; door: DoorConfig; origin: THREE.Vector3; forward: THREE.Vector3; top: THREE.Vector3 }
+const sheetDepth = 7;
+const sheetCells = (base: number, direction: number): BlockData[] =>
+  Array.from({ length: sheetDepth }, (_, index) => slab(base + direction * index, base + direction * index, 0, -2, 2)).flat();
+
+// 门：front 一侧是 normal 指向的房间，back 是另一侧。position 和 twin 是同一扇门在两个房间里的位置（球站在门正中时球心的位置）。
+export interface Portal { id: string; kind: 'site' | 'key' | 'pair'; front: string; back: string;
+  position: THREE.Vector3; twin: THREE.Vector3; normal: THREE.Vector3; door?: DoorConfig }
+export const lockedDoor = new THREE.Vector3(0, spawn.y, corridorEndZ + 20);
+const pagePortals: Portal[] = [];
+const pageBlocks = new Map<string, BlockData[]>();
+export const sheets: Sheet[] = [];
+doors.forEach((door, index) => {
+  const room = `page:${door.id}`;
+  const base = 200 + index * 30;
+  // 左侧的门朝 +x 开向走廊，纸往 -x 方向铺；右侧相反。
+  const direction = door.side === 'left' ? -1 : 1;
+  const twin = standing(base, 0, 0);
+  pageBlocks.set(room, sheetCells(base, direction));
+  pagePortals.push({ id: door.id, kind: 'site', front: 'outside', back: room, position: doorPosition(door), twin,
+    normal: new THREE.Vector3(-direction, 0, 0), door });
+  sheets.push({ room, door, origin: twin.clone().setY(20), forward: new THREE.Vector3(direction, 0, 0), top: new THREE.Vector3(-1, 0, 0) });
+});
+export const portals: readonly Portal[] = [
+  ...pagePortals,
+  { id: 'key', kind: 'key', front: 'outside', back: 'well', position: lockedDoor, twin: standing(60, 0, 2), normal: new THREE.Vector3(0, 0, 1) },
+  { id: 'pair', kind: 'pair', front: 'outside', back: 'coop', position: standing(-4, plazaLevel, 3), twin: standing(coopX, 0, 4), normal: new THREE.Vector3(0, 0, 1) },
 ];
 
-// 同一页面内的门：球走到门前就被送到另一处。symbol 为空时门上方是原游戏的出口图案。
-export interface Passage { position: THREE.Vector3; angle: number; target: THREE.Vector3; symbol?: 'pair'; garden?: boolean }
-export const passages: readonly Passage[] = [
-  // 广场上的两扇门立在掉下来的那一侧，不会被塔挡住。
-  { position: standing(4, plazaLevel, 3), angle: 0, target: spawn.clone() },
-  { position: standing(-4, plazaLevel, 3), angle: 0, target: coopArrival, symbol: 'pair' },
-  { position: standing(-1, towerTop, 12), angle: Math.PI / 2, target: spawn.clone() },
-  { position: standing(coopX - 2, 0, 2), angle: Math.PI / 2, target: towerArrival },
-  { position: standing(coopX - 2, 0, -35), angle: Math.PI / 2, target: spawn.clone() },
-  { position: standing(58, 0, 1), angle: Math.PI / 2, target: standing(0, 0, -30) },
-  { position: standing(64, gardenLevel, -5), angle: 0, target: spawn.clone(), garden: true },
+// 每个房间里画成黑底白线的方块。
+export const roomBlocks: ReadonlyMap<string, readonly BlockData[]> = new Map<string, readonly BlockData[]>([
+  ['outside', [...corridorBlocks(), ...towerBlocks]], ['well', wellBlocks], ['coop', coopBlocks], ...pageBlocks,
+]);
+
+// 检查点的旗子立在平台正中，底座的方框四周留有空地。
+export const checkpoints: readonly { room: string; position: THREE.Vector3 }[] = [
+  { room: 'outside', position: standing(2.5, plazaLevel + 7, 12.5) },
+  { room: 'outside', position: standing(0, towerTop, 12) },
+  { room: 'coop', position: standing(coopX, 0, -35) },
 ];
 
 // 区域：球站在哪个区域里，重来时就回到那个区域的入口；区域所在的一柱空间一直算到它的地面以下才算掉出世界。
-interface Zone { min: THREE.Vector3; max: THREE.Vector3; entry: THREE.Vector3 }
-const zone = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, entry: THREE.Vector3): Zone => ({
-  min: new THREE.Vector3(x0 * 40 - 20, y0 * 40 - 20, z0 * 40 - 20), max: new THREE.Vector3(x1 * 40 + 20, y1 * 40 + 60, z1 * 40 + 20), entry });
+interface Zone { room: string; min: THREE.Vector3; max: THREE.Vector3; entry: THREE.Vector3 }
+const zone = (room: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, entry: THREE.Vector3): Zone => ({
+  room, min: new THREE.Vector3(x0 * 40 - 20, y0 * 40 - 20, z0 * 40 - 20), max: new THREE.Vector3(x1 * 40 + 20, y1 * 40 + 60, z1 * 40 + 20), entry });
+const towerZone = zone('outside', -5, 5, plazaLevel, towerTop + 4, 3, 17, towerArrival);
+const gardenZone = zone('garden', 55, 66, gardenLevel, gardenLevel + 8, -6, 5, gardenArrival);
 const zones: readonly Zone[] = [
-  { min: new THREE.Vector3(-100, 0, corridorEndZ), max: new THREE.Vector3(100, 200, corridorStartZ), entry: spawn },
-  zone(-5, 5, plazaLevel, towerTop + 4, 3, 17, towerArrival),
-  zone(coopX - 6, coopX + 6, 0, 5, -37, 4, coopArrival),
-  zone(58, 63, 0, 5, -3, 2, wellArrival),
-  zone(55, 66, gardenLevel, gardenLevel + 8, -6, 5, gardenArrival),
+  { room: 'outside', min: new THREE.Vector3(-100, 0, corridorEndZ), max: new THREE.Vector3(100, 200, corridorStartZ), entry: spawn },
+  towerZone,
+  zone('coop', coopX - 6, coopX + 6, 0, 5, -37, 4, standing(coopX, 0, 2)),
+  zone('well', 57, 63, 0, 5, -6, 2, standing(60, 0, 1)),
+  gardenZone,
+  ...sheets.map(({ room, origin, forward }) => {
+    const base = origin.x / 40, far = base + forward.x * (sheetDepth - 1);
+    return zone(room, Math.min(base, far), Math.max(base, far), 0, 5, -2, 2, standing(base + forward.x, 0, 0));
+  }),
 ];
-export function zoneEntry(position: THREE.Vector3): THREE.Vector3 | undefined {
-  return zones.find(({ min, max }) => position.x >= min.x && position.x <= max.x && position.y >= min.y && position.y <= max.y
-    && position.z >= min.z && position.z <= max.z)?.entry;
-}
+const inside = ({ min, max }: Zone, position: THREE.Vector3, margin = 0): boolean =>
+  position.x >= min.x - margin && position.x <= max.x + margin && position.z >= min.z - margin && position.z <= max.z + margin;
+const zoneAt = (position: THREE.Vector3): Zone | undefined =>
+  zones.find((candidate) => inside(candidate, position) && position.y >= candidate.min.y && position.y <= candidate.max.y);
+export const zoneEntry = (position: THREE.Vector3): THREE.Vector3 | undefined => zoneAt(position)?.entry;
+// 球所在的房间。各个房间的坐标互不重叠，所以只看位置就能确定；不在任何区域里时算室外。
+export const roomAt = (position: THREE.Vector3): string => zones.find((candidate) => candidate.room !== 'outside'
+  && inside(candidate, position, 60) && position.y >= candidate.min.y - 1200 && position.y <= candidate.max.y + 200)?.room ?? 'outside';
 export function fallLimit(position: THREE.Vector3): number {
-  const floors = zones.filter(({ min, max }) => position.x >= min.x - 60 && position.x <= max.x + 60 && position.z >= min.z - 60 && position.z <= max.z + 60)
-    .map(({ min }) => min.y);
+  // 已经在塔区广场或花园的高度附近时，掉出去的球一直往下掉，直到接回走廊上方。
+  for (const [candidate, level] of [[towerZone, plazaLevel], [gardenZone, gardenLevel]] as const) {
+    if (position.y < level * 40 + 800 && position.y > level * 40 - 2100 && inside(candidate, position, 2000)) return level * 40 - 2100;
+  }
+  const floors = zones.filter((candidate) => inside(candidate, position, 60)).map(({ min }) => min.y);
   return Math.min(spawn.y, ...floors) - 300;
 }
 export const inGarden = (position: THREE.Vector3): boolean =>
   Math.abs(position.x - wellCenter.x) < 260 && Math.abs(position.z - wellCenter.z) < 260 && position.y < gardenLevel * 40 + 400;
 
-export const monoBlocks: readonly BlockData[] = [...corridorBlocks(), ...towerBlocks, ...coopBlocks, ...wellBlocks];
-export const walkableBlocks: readonly BlockData[] = [...monoBlocks, ...gardenFloor, ...gardenSeat];
+// 从塔区广场或花园掉下去，会从走廊起点的上方掉回来：世界在竖直方向上首尾相接。
+export const loopArrival = new THREE.Vector3(spawn.x, spawn.y + 600, spawn.z);
+export const loopsToStart = (position: THREE.Vector3): boolean =>
+  (inside(towerZone, position, 2000) && position.y < plazaLevel * 40 - 260 && position.y > plazaLevel * 40 - 2000)
+  || (inside(gardenZone, position, 2000) && position.y < gardenLevel * 40 - 260);
+
+export const walkableBlocks: readonly BlockData[] = [...[...roomBlocks.values()].flat(), ...gardenFloor, ...gardenSeat];
 export const solidBlocks: readonly BlockData[] = [...walkableBlocks, ...gardenWalls];

@@ -15,6 +15,24 @@ function include(source: string, functions: string): string {
   return source.replace('void main()', `${functions}\nvoid main()`);
 }
 
+// 视线裁剪：三个竖直平面围出一块楔形区域。mode 1 只画楔形以内，mode 2 只画楔形以外，mode 0 不裁剪。
+// 线条按中心线上的点判断，方块和门板按表面上的点判断。
+const clipVertex = 'varying vec3 clip_world;\nvoid main() {\n  clip_world = (modelMatrix * vec4(position, 1.0)).xyz;';
+const clipFragment = `uniform vec4 clip_planes[3];
+uniform int clip_mode;
+varying vec3 clip_world;
+void main() {
+  if (clip_mode != 0) {
+    bool inside = true;
+    for (int index = 0; index < 3; index += 1) {
+      if (dot(clip_world, clip_planes[index].xyz) + clip_planes[index].w < 0.0) inside = false;
+    }
+    if ((clip_mode == 1) != inside) discard;
+  }`;
+
+// 一次绘制里的一组物件：只显示 objects，按 mode 和 planes 裁剪。
+export interface RenderPass { objects: readonly THREE.Object3D[]; mode: 0 | 1 | 2; planes?: readonly THREE.Plane[] }
+
 export class MonoRenderer {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly stroke: THREE.ShaderMaterial;
@@ -23,7 +41,10 @@ export class MonoRenderer {
   public readonly gatePanel: THREE.ShaderMaterial;
   public readonly sitePanel: THREE.ShaderMaterial;
   public readonly doorTitle: THREE.ShaderMaterial;
+  public readonly black: THREE.ShaderMaterial;
   private readonly doorSymbols = new Map<number, THREE.ShaderMaterial>();
+  private readonly clipPlanes = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()];
+  private readonly clipMode = { value: 0 };
   private readonly target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   private readonly viewport = new THREE.Vector2(1, 1);
   private readonly inverseProjection = new THREE.Matrix4();
@@ -51,6 +72,19 @@ export class MonoRenderer {
       'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }',
     );
     this.doorTitle = this.shader(strokeVertex, include(strokeFragment, coverage), { stroke_width: { value: 1.5 } });
+    // 方块和尖刺的黑色表面，支持成批绘制的方块。
+    this.black = this.shader(
+      `varying vec3 clip_world;
+      void main() {
+        vec4 world = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          world = instanceMatrix * world;
+        #endif
+        world = modelMatrix * world;
+        clip_world = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+      'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }', {}, false);
     const copyMaterial = new THREE.ShaderMaterial({
       uniforms: { image: { value: this.target.texture }, surface_depth: { value: this.target.depthTexture } },
       defines: transparent ? { TRANSPARENT_BACKGROUND: 1 } : {},
@@ -92,22 +126,35 @@ export class MonoRenderer {
     this.target.setSize(this.viewport.x, this.viewport.y);
   }
 
-  public render(scene: THREE.Scene, camera: THREE.OrthographicCamera): void {
+  // passes 为空时整个场景画一次；否则场景的直接子物件按每一组分别绘制，各用各的视线裁剪，共用同一份深度。
+  public render(scene: THREE.Scene, camera: THREE.OrthographicCamera, passes?: readonly RenderPass[]): void {
     camera.updateMatrixWorld();
     scene.updateMatrixWorld(true);
     this.inverseProjection.copy(camera.projectionMatrixInverse);
     this.projection.copy(camera.projectionMatrix);
+    const shown = new Map(scene.children.map((child) => [child, child.visible]));
+    const draw = (): void => {
+      if (!passes) { this.clipMode.value = 0; this.renderer.render(scene, camera); return; }
+      for (const pass of passes) {
+        for (const [child, visible] of shown) child.visible = visible && pass.objects.includes(child);
+        this.clipMode.value = pass.mode;
+        pass.planes?.forEach((plane, index) => this.clipPlanes[index].set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant));
+        this.renderer.render(scene, camera);
+      }
+      for (const [child, visible] of shown) child.visible = visible;
+      this.clipMode.value = 0;
+    };
     // 第 0 层是方块和球面，第 2 层是门板，一起写入颜色和深度；第 1 层的线条随后按这份深度绘制。
     camera.layers.set(0);
     camera.layers.enable(2);
     this.renderer.setRenderTarget(this.target);
     this.renderer.clear(true, true, true);
-    this.renderer.render(scene, camera);
+    draw();
     this.renderer.setRenderTarget(null);
     this.renderer.clear(true, true, true);
     this.renderer.render(this.copyScene, this.copyCamera);
     camera.layers.set(1);
-    this.renderer.render(scene, camera);
+    draw();
     camera.layers.enableAll();
   }
 
@@ -118,10 +165,13 @@ export class MonoRenderer {
     this.renderer.dispose();
   }
 
-  private shader(vertexShader: string, fragmentShader: string, extra: Record<string, THREE.IUniform> = {}): THREE.ShaderMaterial {
+  private shader(vertexShader: string, fragmentShader: string, extra: Record<string, THREE.IUniform> = {}, clipFromPosition = true): THREE.ShaderMaterial {
     const material = new THREE.ShaderMaterial({
-      vertexShader, fragmentShader,
+      vertexShader: clipFromPosition ? vertexShader.replace('void main() {', clipVertex) : vertexShader,
+      fragmentShader: fragmentShader.replace('void main() {', clipFragment),
       uniforms: {
+        clip_planes: { value: this.clipPlanes },
+        clip_mode: this.clipMode,
         viewport_size: { value: this.viewport },
         inverse_projection: { value: this.inverseProjection },
         projection: { value: this.projection },

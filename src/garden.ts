@@ -189,7 +189,7 @@ export class Garden {
     this.scene.add(floor, slab);
 
     // 朝向屋内的法线：北墙在 z 最小处，西墙在 x 最小处，这两面带窗。
-    this.addWall(this.windowWall(width, [56, 62, 196, 128], 340), new THREE.Vector3(min.x, floorY, min.z - 10), 0, new THREE.Vector3(0, 0, 1));
+    this.addWall(this.windowWall(width, [56, 62, 196, 128], 320), new THREE.Vector3(min.x, floorY, min.z - 10), 0, new THREE.Vector3(0, 0, 1));
     this.addWall(this.windowWall(depth, [70, 62, 250, 128]), new THREE.Vector3(min.x - 10, floorY, max.z), Math.PI / 2, new THREE.Vector3(1, 0, 0));
     for (const [position, size, normal] of [
       [new THREE.Vector3(this.center.x, floorY + wallHeight / 2, max.z + 5), new THREE.Vector3(width + 20, wallHeight, 10), new THREE.Vector3(0, 0, -1)],
@@ -251,7 +251,10 @@ export class Garden {
   private windowWall(length: number, [x, y, w, h]: readonly [number, number, number, number], door?: number): THREE.Group {
     const group = new THREE.Group();
     const shape = new THREE.Shape();
-    shape.moveTo(-10, 0); shape.lineTo(length + 10, 0); shape.lineTo(length + 10, wallHeight); shape.lineTo(-10, wallHeight); shape.closePath();
+    // 门洞从地面开到 96 高、80 宽，直接通向屋外的天空。
+    shape.moveTo(-10, 0);
+    if (door !== undefined) { shape.lineTo(door - 40, 0); shape.lineTo(door - 40, 96); shape.lineTo(door + 40, 96); shape.lineTo(door + 40, 0); }
+    shape.lineTo(length + 10, 0); shape.lineTo(length + 10, wallHeight); shape.lineTo(-10, wallHeight); shape.closePath();
     const hole = new THREE.Path(); const radius = 22;
     hole.moveTo(x + radius, y); hole.lineTo(x + w - radius, y); hole.quadraticCurveTo(x + w, y, x + w, y + radius);
     hole.lineTo(x + w, y + h - radius); hole.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
@@ -286,12 +289,12 @@ export class Garden {
       this.curtains.push({ geometry: panel, base: (panel.getAttribute('position').array as Float32Array).slice(), phase: this.curtains.length * 1.7 });
     }
     if (door !== undefined) {
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(56, 96, 6), this.gloss(0xffffff));
-      frame.position.set(door, 48, 13);
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(44, 86), new THREE.MeshPhysicalMaterial({ color: 0x8fe3ff, roughness: 0.05, clearcoat: 1,
-        emissive: 0x6fd6ff, emissiveIntensity: 0.7, envMapIntensity: 1.4 }));
-      pane.position.set(door, 46, 16.2);
-      group.add(frame, pane);
+      // 门洞镶一圈天蓝色的玻璃边。
+      for (const [dx, dy, width, height] of [[-40, 48, 5, 96], [40, 48, 5, 96], [0, 96, 85, 5]] as const) {
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(width, height, 14), this.gloss(0x38c6f4, 0.05));
+        edge.position.set(door + dx, dy, 5);
+        group.add(edge);
+      }
     }
     return group;
   }

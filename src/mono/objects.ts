@@ -14,7 +14,7 @@ import { doorTitleBaseline, doorTitleSegments } from './door-title';
 const flagCorners = [new THREE.Vector3(0, 30, 0), new THREE.Vector3(17, 25, 0), new THREE.Vector3(0, 19, 0)];
 
 export class VisualBuilder {
-  public readonly materialBlack = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+  public get materialBlack(): THREE.ShaderMaterial { return this.rendering.black; }
   private readonly textures = new Set<THREE.Texture>();
   private readonly textureLoads: Promise<void>[] = [];
   private readonly fontTextures = new Map<number, THREE.Texture>();
@@ -137,16 +137,19 @@ export class VisualBuilder {
     group.name = 'SiteGate';
     group.position.copy(position).add(new THREE.Vector3(0, -CONFIG.playerRadius, 0));
     group.rotation.y = angle;
+    // 门扇（门板和门内图形）挂在左侧立柱上，绕立柱转动就是开门。
+    const leaf = new THREE.Group();
+    leaf.name = 'DoorLeaf'; leaf.position.x = -29;
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(58, 72), this.rendering.sitePanel);
-    panel.name = 'OpaqueInterior'; panel.position.y = 36;
+    panel.name = 'OpaqueInterior'; panel.position.set(29, 36, 0);
     panel.layers.set(2);
-    group.add(panel);
-    group.add(this.createGateFrame());
+    leaf.add(panel);
+    group.add(leaf, this.createGateFrame());
     if (graphics) {
       if (graphics.title) group.add(this.createDoorTitle(graphics.title));
       const symbol = this.createDoorGraphic(graphics.symbol, graphics.extent ?? 38);
-      symbol.name = 'DoorSymbol'; symbol.position.y = 36;
-      group.add(symbol);
+      symbol.name = 'DoorSymbol'; symbol.position.set(29, 36, 0);
+      leaf.add(symbol);
     } else {
       const face = new THREE.Mesh(new THREE.PlaneGeometry(64, 32), new THREE.MeshBasicMaterial({
         map: this.loadTexture(transparentExitSign), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
@@ -172,7 +175,8 @@ export class VisualBuilder {
     return title;
   }
 
-  private createDoorGraphic(source: string, extent: number): THREE.Group {
+  // 把 SVG 里的线条画成一组屏幕空间线条：位于本地 XY 平面，居中，最长边为 extent。
+  public createDoorGraphic(source: string, extent: number): THREE.Group {
     const paths = new SVGLoader().parse(source).paths
       .filter((path) => path.userData?.style.stroke && path.userData.style.stroke !== 'none')
       .flatMap((path) => {
@@ -284,7 +288,6 @@ export class VisualBuilder {
   }
 
   public dispose(): void {
-    this.materialBlack.dispose();
     for (const texture of this.textures) texture.dispose();
   }
 

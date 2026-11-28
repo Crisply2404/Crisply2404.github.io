@@ -63,9 +63,10 @@ export class PhysicsEngine {
   }
 
   // 与坐标轴平行的实心长方体，例如门框的立柱、横梁和锁着的门板。
-  public addBox(center: THREE.Vector3, halfExtents: THREE.Vector3): void {
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z).setTranslation(center.x, center.y, center.z));
+  public addBox(center: THREE.Vector3, halfExtents: THREE.Vector3): RAPIER.Collider {
+    const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z).setTranslation(center.x, center.y, center.z));
     this.world.step();
+    return collider;
   }
 
   public removeBlocks(colliders: readonly RAPIER.Collider[]): void {

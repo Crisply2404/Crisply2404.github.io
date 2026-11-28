@@ -4,8 +4,6 @@ export type DoorSide = 'left' | 'right';
 export type DoorGraphicId = 'notes' | 'essays' | 'chuan-zi' | 'hockey' | 'old-bilibili';
 
 export interface DoorGraphics {
-  // 门后那张纸上的页面标题；门上不再写名称。
-  title?: string;
   symbol: string;
   // 图形最长边缩放到的世界单位长度，默认 38。
   extent?: number;

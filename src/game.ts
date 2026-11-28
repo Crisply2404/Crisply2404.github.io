@@ -15,12 +15,12 @@ import { ControlPreview } from './mono/control-preview';
 import { ControlTutorial } from './mono/control-tutorial';
 import { NavigationRipple } from './mono/navigation-ripple';
 import { CanvasNavigation, type ViewGesture } from './mono/canvas-navigation';
-import { createPageSheet, sheetCenterDepth } from './mono/page-sheet';
+import { PageCard } from './mono/page-card';
 import { SpeechBubbles } from './speech';
 import { speechRange } from './presence-rules';
-import { entriesFor } from './content';
 import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenLevel, gardenSeat, inGarden, loopArrival, loopsToStart, mechanisms, portals,
-  roomAt, roomBlocks, scenery, sheets, solidBlocks, summit, walkableBlocks, wellCenter, zoneEntry, type Mechanism, type Portal, type Sheet } from './world';
+  cardHeight, cardWidth, pageRooms, roomAt, roomBlocks, scenery, solidBlocks, summit, walkableBlocks, wellCenter, zoneEntry,
+  type Mechanism, type PageRoom, type Portal } from './world';
 import { doorTitleSegments } from './mono/door-title';
 import pairSymbol from './mono/icons/pair-symbol.svg?raw';
 import { Garden } from './garden';
@@ -80,7 +80,9 @@ export class GameScene {
   private room = 'outside';
   private view: DoorView | undefined;
   private pending: THREE.Vector3 | undefined;
-  private arriving: { sheet: Sheet; elapsed: number; zoom: number; routed: boolean } | undefined;
+  // face 是镜头最后从哪个方向正对卡片：镜头原来在卡片哪一侧，就从哪一侧看过去。
+  private arriving: { page: PageRoom; card: PageCard; face: THREE.Vector3; elapsed: number; zoom: number; routed: boolean } | undefined;
+  private readonly cards: PageCard[] = [];
   private zone: THREE.Vector3 = spawn;
   private respawn = spawn;
   private lockedShake = 0;
@@ -159,6 +161,7 @@ export class GameScene {
       root.traverse((object) => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); });
     }
     for (const geometry of geometries) geometry.dispose();
+    for (const card of this.cards) card.dispose();
     this.visualBuilder.dispose(); this.rendering.dispose(); this.root.replaceChildren();
   }
 
@@ -211,10 +214,9 @@ export class GameScene {
     this.gardenGround = this.visualBuilder.createLevelMesh([...gardenFloor, ...gardenSeat]);
     this.gardenGround.updateMatrixWorld(true);
     for (const portal of portals) this.addDoor(portal);
-    for (const sheet of sheets) {
-      const graphics = doorGraphics[sheet.door.graphics];
-      const rows = sheet.door.id === 'notes' || sheet.door.id === 'essays' ? entriesFor(sheet.door.id).length : 0;
-      this.roomGroup(sheet.room).add(createPageSheet(this.visualBuilder, sheet.origin, sheet.forward, sheet.top, graphics, rows));
+    for (const page of pageRooms) {
+      const card = new PageCard(this.visualBuilder, page);
+      this.cards.push(card); this.roomGroup(page.room).add(card.group);
     }
     for (const { room, position } of checkpoints) {
       const marker = this.visualBuilder.createCheckpoint(position);
@@ -556,14 +558,18 @@ export class GameScene {
     if (touching && !hasKey() && this.lockedShake <= 0) this.lockedShake = 0.45;
   }
 
-  // 在页面房间里往纸上走得够深，镜头转成正对这张纸，然后换成真正的页面。
+  // 在页面房间里朝卡片走得够深，镜头转成正对这张卡片，然后换成真正的页面。
   private checkArrival(): void {
-    const sheet = sheets.find((candidate) => candidate.room === this.room);
-    if (!sheet || this.arriving || !this.player.grounded) return;
-    if (this.player.pos.clone().sub(sheet.origin).dot(sheet.forward) < arriveDepth) return;
+    const page = pageRooms.find((candidate) => candidate.room === this.room);
+    const card = this.cards.find((candidate) => candidate.room === page);
+    if (!page || !card || this.arriving || !this.player.grounded) return;
+    if (this.player.pos.clone().sub(page.origin).dot(page.forward) < arriveDepth) return;
     this.routePending = true;
     this.resetInput(); this.player.vel.set(0, 0, 0);
-    this.arriving = { sheet, elapsed: 0, zoom: this.camera.zoom, routed: false };
+    const toward = page.forward.clone().negate();
+    const side = new THREE.Vector3(Math.sin(this.cameraAngle), 0, Math.cos(this.cameraAngle));
+    const face = side.dot(toward) >= 0 ? toward : page.forward.clone();
+    this.arriving = { page, card, face, elapsed: 0, zoom: this.camera.zoom, routed: false };
   }
 
   // 从塔区广场或花园掉出去的球，从走廊起点的上方掉回来。
@@ -674,7 +680,7 @@ export class GameScene {
     this.cameraAngle = THREE.MathUtils.damp(this.cameraAngle, this.targetCameraAngle, 18, delta);
     const animating = Boolean(this.arriving) || this.gardenActive || this.ripple.visible || this.lockedShake > 0 || this.flash > 0
       || Math.abs(this.cameraAngle - this.targetCameraAngle) > 1e-4 || this.checkpointMarkers.some((marker) => marker.animating)
-      || this.speech.active || this.summitKey.animating;
+      || this.speech.active || this.summitKey.animating || this.cards.some((card) => card.animating);
     const state = this.renderState();
     if (!animating && state === this.renderedState) {
       this.controlPreview.update(this.camera, this.targetCameraAngle, delta, this.root.clientHeight);
@@ -688,18 +694,20 @@ export class GameScene {
     const eye = new THREE.Vector3(Math.sin(this.cameraAngle) * VIEWPORT.cameraDistance, VIEWPORT.cameraHeight, Math.cos(this.cameraAngle) * VIEWPORT.cameraDistance);
     this.camera.up.copy(up);
     if (this.arriving) {
-      // 镜头从斜上方转到纸的正上方，纸的远端在画面上方，标题转成正的。
-      const { sheet } = this.arriving;
+      // 镜头从斜上方放平，转到正对卡片，卡片放大到铺满画面，然后换成真正的页面。
+      const { page, card, face } = this.arriving;
       this.arriving.elapsed += delta;
       const amount = THREE.MathUtils.smootherstep(this.arriving.elapsed / arriveSeconds, 0, 1);
-      center.lerp(sheet.origin.clone().addScaledVector(sheet.forward, sheetCenterDepth), amount);
-      eye.lerp(new THREE.Vector3(0, Math.hypot(VIEWPORT.cameraDistance, VIEWPORT.cameraHeight), 0), amount);
-      this.camera.up.lerp(sheet.top, amount).normalize();
-      this.camera.zoom = THREE.MathUtils.lerp(this.arriving.zoom, (this.camera.right - this.camera.left) / 300, amount);
+      center.lerp(page.card.clone().setY(page.card.y + cardHeight / 2), amount);
+      // 镜头最后停在卡片前 24 处，比球和门都近，球和门框不会挡在卡片前面；快铺满时卡片变得不透明。
+      eye.lerp(face.clone().multiplyScalar(24), amount);
+      card.setOpaque(amount > 0.85);
+      const fit = Math.min((this.camera.right - this.camera.left) / cardWidth, (this.camera.top - this.camera.bottom) / cardHeight);
+      this.camera.zoom = THREE.MathUtils.lerp(this.arriving.zoom, fit, amount);
       this.camera.updateProjectionMatrix();
       if (this.arriving.elapsed >= arriveSeconds + 0.12 && !this.arriving.routed) {
         this.arriving.routed = true;
-        this.onRoute(sheet.door.path);
+        this.onRoute(page.door.path);
       }
     }
     this.camera.position.copy(center).add(eye);
@@ -713,6 +721,8 @@ export class GameScene {
       for (const leaf of door.leaves) leaf.getObjectByName('DoorSymbol')!.position.x = 29 + Math.sin(this.lockedShake * 60) * 2.2 * this.lockedShake / 0.45;
     }
     this.view = this.gardenActive ? undefined : this.doorView();
+    // 视线照进页面房间时，那里的卡片从地面的远边投出来；看不到时收回去。
+    for (const card of this.cards) card.update(card.room.room === this.room || this.view?.other === card.room.room, delta);
     // 访客的球放进它所在的房间，和那个房间一起画、一起被视线裁剪。和自己在同一个房间、站在门前这一侧的访客，
     // 在门后景象的前面，和自己的球一样不裁剪。
     const freeAvatars: THREE.Object3D[] = [];

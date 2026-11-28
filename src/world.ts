@@ -165,12 +165,14 @@ export function corridorScenery(week: number): Scenery {
 }
 export const scenery = corridorScenery(sceneryWeek(Date.now()));
 
-// 页面房间：每扇站点入口门的另一侧是一张铺在地上的“纸”，五格宽、七格深，纸上画着那个页面。
-// forward 是从门往纸里走的方向；top 是页面上方所指的方向，每张纸都朝 -x，这样从默认镜头看过去字是正的。
-export interface Sheet { room: string; door: DoorConfig; origin: THREE.Vector3; forward: THREE.Vector3; top: THREE.Vector3 }
-const sheetDepth = 7;
-const sheetCells = (base: number, direction: number): BlockData[] =>
-  Array.from({ length: sheetDepth }, (_, index) => slab(base + direction * index, base + direction * index, 0, -2, 2)).flat();
+// 页面房间：每扇站点入口门的另一侧是一块五格宽、七格深的地面。地面离门最远的那条边上投出一张卡片，见 src/mono/page-card.ts。
+// forward 是从门往房间里走的方向；origin 是门在这个房间里的位置（地面高度）；card 是卡片底边的中点，在那条边上、地面的高度。
+// 卡片高 135：右侧的门后，房间在走廊和镜头之间，卡片立在最远的那条边上，画面上正好不越过门槛。
+export interface PageRoom { room: string; door: DoorConfig; origin: THREE.Vector3; forward: THREE.Vector3; card: THREE.Vector3 }
+export const cardWidth = 180, cardHeight = 135;
+const roomDepth = 7;
+const roomCells = (base: number, direction: number): BlockData[] =>
+  Array.from({ length: roomDepth }, (_, index) => slab(base + direction * index, base + direction * index, 0, -2, 2)).flat();
 
 // 门：front 一侧是 normal 指向的房间，back 是另一侧。position 和 twin 是同一扇门在两个房间里的位置（球站在门正中时球心的位置）。
 export interface Portal { id: string; kind: 'site' | 'key' | 'pair'; front: string; back: string;
@@ -178,17 +180,18 @@ export interface Portal { id: string; kind: 'site' | 'key' | 'pair'; front: stri
 export const lockedDoor = new THREE.Vector3(0, spawn.y, corridorEndZ + 20);
 const pagePortals: Portal[] = [];
 const pageBlocks = new Map<string, BlockData[]>();
-export const sheets: Sheet[] = [];
+export const pageRooms: PageRoom[] = [];
 doors.forEach((door, index) => {
   const room = `page:${door.id}`;
   const base = 200 + index * 30;
-  // 左侧的门朝 +x 开向走廊，纸往 -x 方向铺；右侧相反。
+  // 左侧的门朝 +x 开向走廊，房间往 -x 方向延伸；右侧相反。
   const direction = door.side === 'left' ? -1 : 1;
   const twin = standing(base, 0, 0);
-  pageBlocks.set(room, sheetCells(base, direction));
+  const forward = new THREE.Vector3(direction, 0, 0);
+  pageBlocks.set(room, roomCells(base, direction));
   pagePortals.push({ id: door.id, kind: 'site', front: 'outside', back: room, position: doorPosition(door), twin,
     normal: new THREE.Vector3(-direction, 0, 0), door });
-  sheets.push({ room, door, origin: twin.clone().setY(20), forward: new THREE.Vector3(direction, 0, 0), top: new THREE.Vector3(-1, 0, 0) });
+  pageRooms.push({ room, door, origin: twin.clone().setY(20), forward, card: twin.clone().addScaledVector(forward, (roomDepth - 1) * 40 + 20).setY(20) });
 });
 export const portals: readonly Portal[] = [
   ...pagePortals,
@@ -226,8 +229,8 @@ const zones: readonly Zone[] = [
   zone('coop', coopX - 6, coopX + 6, 0, 5, -37, 4, standing(coopX, 0, 2)),
   zone('well', 57, 63, 0, 5, -6, 2, standing(60, 0, 1)),
   gardenZone,
-  ...sheets.map(({ room, origin, forward }) => {
-    const base = origin.x / 40, far = base + forward.x * (sheetDepth - 1);
+  ...pageRooms.map(({ room, origin, forward }) => {
+    const base = origin.x / 40, far = base + forward.x * (roomDepth - 1);
     return zone(room, Math.min(base, far), Math.max(base, far), 0, 5, -2, 2, standing(base + forward.x, 0, 0));
   }),
 ];

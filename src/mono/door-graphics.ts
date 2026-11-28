@@ -6,8 +6,8 @@ import hockeySymbol from './icons/hockey-symbol.svg?raw';
 import oldBilibiliSymbol from './icons/old-bilibili-symbol.svg?raw';
 
 export const doorGraphics: Record<DoorGraphicId, DoorGraphics> = {
-  notes: { title: 'Notes', symbol: notesSymbol },
-  essays: { title: 'Essays', symbol: essaysSymbol },
+  notes: { symbol: notesSymbol },
+  essays: { symbol: essaysSymbol },
   'chuan-zi': { symbol: chuanZiSymbol },
   hockey: { symbol: hockeySymbol, extent: 48 },
   'old-bilibili': { symbol: oldBilibiliSymbol, extent: 53 },

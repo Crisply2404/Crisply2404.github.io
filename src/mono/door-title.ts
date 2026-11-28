@@ -3,7 +3,7 @@ import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import type { Segment } from './blocks';
 import reliefSingleLine from './assets/relief-single-line.svg?raw';
 
-// 单线字体 Relief SingleLine 的字形，和门内图形一样由屏幕空间线条画出。门上不写名称，现在只用于门后那张纸上的页面标题。
+// 单线字体 Relief SingleLine 的字形，和门内图形一样由屏幕空间线条画出。门上不写名称，现在用于走廊旁那条小路尽头的提示。
 export const doorTitleCapHeight = 14;
 
 interface Glyph { name: string; advance: number; path: string }

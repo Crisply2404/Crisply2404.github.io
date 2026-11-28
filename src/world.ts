@@ -17,7 +17,7 @@ function slab(x0: number, x1: number, gy: number, z0: number, z1: number, skip: 
 export const standing = (gx: number, gy: number, gz: number): THREE.Vector3 => new THREE.Vector3(gx * 40, gy * 40 + 40.02, gz * 40);
 
 // 塔区：走廊起点后方正下方 50 格处的广场。从走廊起点向后跳下去就到这里。广场西边是跑酷路线，
-// 一路往西、往北、往上，最后绕着一根柱子转两圈到柱顶；柱顶有钥匙门的钥匙，还记着这一趟的用时、重来次数和最好成绩。
+// 一路往西、往北、往上，最后绕着一根柱子转两圈到柱顶；柱顶浮着钥匙门的钥匙。
 // 路线离走廊很远，从走廊跳下来最多到得了第一块台子，后面只能一步步跳上去。它和走廊同属室外。
 const plazaLevel = -50;
 const P = plazaLevel;
@@ -72,7 +72,7 @@ for (let step = 0; step < summitLevel - 6; step += 1) {
 }
 const ringRestCell = ring[(ringRest * 3) % ring.length];
 const ringCheckpoint = standing(pillar.gx + ringRestCell[0] + 0.5, P + 6 + ringRest, pillar.gz + ringRestCell[1] + 0.5);
-// 柱顶：3×3 的平台，钥匙浮在正中，这一趟的记录立在西北边，正对着默认镜头。
+// 柱顶：3×3 的平台，钥匙浮在正中。
 stop(pillar.gx + 1, summitLevel, pillar.gz + 1);
 export const summit = standing(pillar.gx, P + summitLevel, pillar.gz);
 export const onSummit = (position: THREE.Vector3): boolean => Math.abs(position.y - summit.y) < 4
@@ -191,8 +191,6 @@ export const zoneEntry = (position: THREE.Vector3): THREE.Vector3 | undefined =>
 export const roomAt = (position: THREE.Vector3): string => zones.find((candidate) => candidate.room !== 'outside'
   && inside(candidate, position, 60) && position.y >= candidate.min.y - 1200 && position.y <= candidate.max.y + 200)?.room ?? 'outside';
 export const inParkour = (position: THREE.Vector3): boolean => inside(parkourZone, position, 120) && position.y > plazaLevel * 40 - 400;
-// 站在跑酷路线上：广场以西、广场高度以上。计时从踏上这里开始。
-export const onCourse = (position: THREE.Vector3): boolean => inside(parkourZone, position) && position.y > plazaLevel * 40;
 export function fallLimit(position: THREE.Vector3): number {
   if (inParkour(position)) return plazaLevel * 40 - 300;
   // 已经在塔区广场或花园的高度附近时，掉出去的球一直往下掉，直到接回走廊上方。

@@ -79,7 +79,7 @@ _Avoid_: parkour level
 The course of single jumps running west from the Tower zone's plaza, across a bar of spikes, up a diagonal of pads and twice around a pillar to the Summit. It lies too far from the Corridor to be reached by falling from it. Every step is a real jump checked by the physics tests. The last checkpoint touched is where the ball restarts.
 
 **Summit**:
-The top of the Parkour route's pillar. The Key floats there, and a board shows the run's time, its retries and the best time kept in the browser. A run starts when the ball first stands on the route and ends on the Summit; falling off the Summit drops the ball onto the Corridor's start.
+The top of the Parkour route's pillar, holding only the floating Key and no text. Once the ball has stood there, restarting returns it to the Summit and falling off drops it onto the Corridor's start.
 
 **Co-op zone**:
 A long island behind the Door on the Tower zone's plaza that shows two balls. A Gate wall stands down and a Bridge appears only while a ball rests on one of their Plates, so one visitor cannot cross alone.

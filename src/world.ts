@@ -116,6 +116,55 @@ export const gardenArrival = new THREE.Vector3(wellCenter.x, gardenLevel * 40 + 
 export const gardenBounds = new THREE.Box3(
   new THREE.Vector3(56 * 40 - 20, gardenLevel * 40 + 20, -5 * 40 - 20), new THREE.Vector3(65 * 40 + 20, gardenLevel * 40 + 240, 4 * 40 + 20));
 
+// 走廊两旁的碎块：像走廊是从一大块东西上切下来的，剩下的碎块还飘在旁边。位置每周重新排一次，按周数算，同一周所有人看到的一样。
+// 碎块只放在每扇门正对面的那一侧附近，门后的视线不往那里伸。远离镜头那一侧（-x）的碎块比走廊高两层以上，跳不上去；
+// 靠近镜头那一侧（+x）的碎块在走廊以下八层以外，球掉到那么深之前已经回到起点，不会被困在上面。
+// 其中一处有一条跳得上去的小路，通往一块小平台，平台上立着一句提示，每周换一句。
+const weekOrigin = Date.UTC(2026, 0, 5);
+export const sceneryWeek = (time: number): number => Math.floor((time - weekOrigin) / 604800000);
+export const trailHints = ['Something hides behind my name.', 'The start is not the edge.', 'Some walls need two.',
+  'The last door wants a key.', 'Look down the well.', 'The pillar keeps a key.'];
+export interface Scenery { blocks: BlockData[]; trail: THREE.Vector3[]; hint: { position: THREE.Vector3; text: string } }
+function seeded(seed: number): () => number {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let value = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export function corridorScenery(week: number): Scenery {
+  const random = seeded(week * 7919 + 13);
+  const pick = (from: number, to: number): number => from + Math.floor(random() * (to - from + 1));
+  // side 是门正对面那一侧：+1 为 +x。gz 是门所在的那一排，那里已经有一块带尖刺的方块。
+  const spots = doors.map((door) => ({ side: door.side === 'left' ? 1 : -1, gz: Math.round(door.z / 40) }));
+  // 小路只出现在走廊两头：第一扇门正对面靠起点的那一边，或者最后一扇门正对面靠尽头的那一边，
+  // 离同一侧最近的门都有八格，不在门后的视线里。
+  const first = random() < 0.5;
+  const trailSpot = first ? spots[0] : spots[spots.length - 1];
+  const row = trailSpot.gz + (first ? 2 : -2);
+  const s = trailSpot.side;
+  // 小路：离走廊边隔一格，一路往外，每一跳隔一格、最多高一层，最后是一块 2×2 的平台。
+  const trailBlocks = [standard(4 * s, 0, row), standard(6 * s, 1, row), standard(8 * s, 1, row), ...slab(Math.min(10 * s, 11 * s), Math.max(10 * s, 11 * s), 2, row, row + 1)];
+  const trail = [standing(2 * s, 0, row), standing(4 * s, 0, row), standing(6 * s, 1, row), standing(8 * s, 1, row), standing(10.5 * s, 2, row + 0.5)];
+  const blocks: BlockData[] = [...trailBlocks];
+  for (const spot of spots) {
+    if (spot === trailSpot) continue;
+    for (let count = pick(1, 3); count > 0; count -= 1) {
+      const gx = spot.side * pick(spot.side > 0 ? 5 : 5, 10), gz = spot.gz + pick(-2, 2);
+      const gy = spot.side > 0 ? -pick(8, 13) : pick(2, 5);
+      const shape = pick(0, 3);
+      const cells: [number, number, number][] = [[gx, gy, gz]];
+      if (shape === 1) cells.push([gx + spot.side, gy, gz]);
+      if (shape === 2) cells.push([gx, gy, gz + 1], [gx + spot.side, gy, gz + 1]);
+      for (const [x, y, z] of cells) if (!blocks.some((block) => block.gx === x && block.gy === y && block.gz === z)) blocks.push(standard(x, y, z));
+      if (shape === 3) blocks.push(spike(gx, gy + 1, gz));
+    }
+  }
+  return { blocks, trail, hint: { position: standing(10.5 * s, 2, row + 0.5), text: trailHints[((week % trailHints.length) + trailHints.length) % trailHints.length] } };
+}
+export const scenery = corridorScenery(sceneryWeek(Date.now()));
+
 // 页面房间：每扇站点入口门的另一侧是一张铺在地上的“纸”，五格宽、七格深，纸上画着那个页面。
 // forward 是从门往纸里走的方向；top 是页面上方所指的方向，每张纸都朝 -x，这样从默认镜头看过去字是正的。
 export interface Sheet { room: string; door: DoorConfig; origin: THREE.Vector3; forward: THREE.Vector3; top: THREE.Vector3 }
@@ -149,7 +198,7 @@ export const portals: readonly Portal[] = [
 
 // 每个房间里画成黑底白线的方块，按相距很远的几片分开：走廊和塔区同属室外，但从来不会同时出现在画面里。
 export const roomBlocks: ReadonlyMap<string, readonly (readonly BlockData[])[]> = new Map<string, readonly (readonly BlockData[])[]>([
-  ['outside', [corridorBlocks(), towerBlocks]], ['well', [wellBlocks]], ['coop', [coopBlocks]],
+  ['outside', [corridorBlocks(), towerBlocks, scenery.blocks]], ['well', [wellBlocks]], ['coop', [coopBlocks]],
   ...[...pageBlocks].map(([room, blocks]): [string, BlockData[][]] => [room, [blocks]]),
 ]);
 

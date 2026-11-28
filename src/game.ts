@@ -20,7 +20,8 @@ import { SpeechBubbles } from './speech';
 import { speechRange } from './presence-rules';
 import { entriesFor } from './content';
 import { checkpoints, fallLimit, gardenArrival, gardenFloor, gardenLevel, gardenSeat, inGarden, loopArrival, loopsToStart, mechanisms, portals,
-  roomAt, roomBlocks, sheets, solidBlocks, summit, walkableBlocks, wellCenter, zoneEntry, type Mechanism, type Portal, type Sheet } from './world';
+  roomAt, roomBlocks, scenery, sheets, solidBlocks, summit, walkableBlocks, wellCenter, zoneEntry, type Mechanism, type Portal, type Sheet } from './world';
+import { doorTitleSegments } from './mono/door-title';
 import pairSymbol from './mono/icons/pair-symbol.svg?raw';
 import { Garden } from './garden';
 import { hasKey, showKeyInHeader } from './key';
@@ -75,6 +76,7 @@ export class GameScene {
   private readonly machines: { mechanism: Mechanism; objects: THREE.Group; marks: THREE.Mesh[]; colliders: Colliders | undefined }[] = [];
   private readonly checkpointMarkers: CheckpointMarker[] = [];
   private summitKey!: SummitKey;
+  private hintSign!: THREE.Group;
   private room = 'outside';
   private view: DoorView | undefined;
   private pending: THREE.Vector3 | undefined;
@@ -215,6 +217,21 @@ export class GameScene {
     }
     this.summitKey = new SummitKey(this.visualBuilder);
     this.roomGroup('outside').add(this.summitKey.group);
+    // 走廊旁那条小路尽头的提示：单线字，每行最多 16 个字符，一直正对镜头。
+    const lines: string[] = [];
+    for (const word of scenery.hint.text.split(' ')) {
+      if (lines.length && `${lines[lines.length - 1]} ${word}`.length <= 16) lines[lines.length - 1] += ` ${word}`; else lines.push(word);
+    }
+    this.hintSign = new THREE.Group();
+    this.hintSign.name = 'TrailHint';
+    lines.forEach((line, index) => {
+      const lift = new THREE.Vector3(0, (lines.length - 1 - index) * 22, 0);
+      const text = this.visualBuilder.createStroke(doorTitleSegments(line).map(([a, b]): Segment => [a.clone().add(lift), b.clone().add(lift)]));
+      text.material = this.rendering.fineStroke;
+      this.hintSign.add(text);
+    });
+    this.hintSign.position.copy(scenery.hint.position).setY(scenery.hint.position.y + 30);
+    this.roomGroup('outside').add(this.hintSign);
     // 合作区的机关：闸墙一开始立着，断桥一开始没有。踏板画成两层方框，踩住时里面一层消失。
     const coop = this.roomGroup('coop');
     for (const mechanism of mechanisms) {
@@ -643,6 +660,7 @@ export class GameScene {
     }
     this.renderedState = state;
     this.summitKey.animate(delta);
+    this.hintSign.rotation.y = this.cameraAngle;
     const center = this.player.pos.clone().add(this.viewOffset);
     const eye = new THREE.Vector3(Math.sin(this.cameraAngle) * VIEWPORT.cameraDistance, VIEWPORT.cameraHeight, Math.cos(this.cameraAngle) * VIEWPORT.cameraDistance);
     this.camera.up.copy(up);

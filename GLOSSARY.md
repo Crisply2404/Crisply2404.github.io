@@ -31,8 +31,14 @@ The animated hint underneath the homepage mode button that explains how to enter
 The original standard block with one spike on top, replacing the mouse cursor in the List view. The spike tip marks the pointer position. Its view rotates around its own center with the keyboard. Collision boundaries contain the projected geometry and both visible stroke widths. A moving block transfers its normal velocity to the ball with restitution 0.65 and keeps following the pointer. The ball continues moving and slows through friction. Cursor and ball share one compositing group, which inverts over highlighted rows while preserving white intersections between them. It is hidden for touch input and removed when leaving the List view.
 
 **Corridor**:
-A straight, extendable passage whose configured doors are the site's entrances.
+A straight, extendable passage whose configured doors are the site's entrances. A spiked block floats opposite each door, and Corridor scenery floats around it.
 _Avoid_: map, hub
+
+**Corridor scenery**:
+The loose fragments floating beside the Corridor, placed only where no Door's Line of sight reaches and rearranged every week. One week's arrangement includes a jumpable Trail to a small ledge carrying that week's Trail hint.
+
+**Trail hint**:
+A single-stroke sentence at the end of the Trail beside the Corridor, changing weekly, that points toward something hidden in the world.
 
 **Door**:
 An opening in the wall between two Rooms, standing in both of them. Its leaf (panel and symbol) swings open on one post as the ball comes near in front of the opening on the proper side, closes gradually once the ball leaves that front area, and is solid while shut. Passing beside a Door does not open it. A site Door also names a site area with a side, position, path and visual treatment; behind it lies a Page sheet.

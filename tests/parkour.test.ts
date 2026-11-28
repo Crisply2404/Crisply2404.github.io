@@ -3,10 +3,11 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { PhysicsEngine, PlayerState, physicsReady } from '../src/mono/physics';
 import { CONFIG } from '../src/mono/config';
-import { parkourRoute, solidBlocks } from '../src/world';
+import { corridorScenery, parkourRoute, solidBlocks } from '../src/world';
+import { corridorBlocks } from '../src/sceneConfig';
 
 await physicsReady;
-const physics = new PhysicsEngine(solidBlocks);
+let physics = new PhysicsEngine(solidBlocks);
 
 // 从 from 静止出发，朝 to 一直按方向键，离 to 还有 jumpAt 时起跳，起跳 hold 步后松开跳跃键（Infinity 表示一直按着）。
 function attempt(from: THREE.Vector3, to: THREE.Vector3, jumpAt: number, hold: number): boolean {
@@ -41,5 +42,24 @@ test('跑酷路线的每一步都能用真实物理跳过去', () => {
     const [from, to] = [parkourRoute[index - 1], parkourRoute[index]];
     if (!reachable(from, to)) failed.push(`${index}: (${from.x / 40}, ${Math.round((from.y - 40.02) / 40)}, ${from.z / 40}) → (${to.x / 40}, ${Math.round((to.y - 40.02) / 40)}, ${to.z / 40})`);
   }
+  assert.deepEqual(failed, []);
+});
+
+// 走廊旁边那条小路每周换位置；把它可能出现的每个位置都跳一遍。
+test('走廊旁边的小路每周都跳得过去', () => {
+  const seen = new Set<string>();
+  const failed: string[] = [];
+  for (let week = 0; week < 80 && seen.size < 2; week += 1) {
+    const { blocks, trail } = corridorScenery(week);
+    const key = `${trail[0].x}:${trail[0].z}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    physics.dispose();
+    physics = new PhysicsEngine([...corridorBlocks(), ...blocks]);
+    for (let index = 1; index < trail.length; index += 1) {
+      if (!reachable(trail[index - 1], trail[index])) failed.push(`week ${week} step ${index}`);
+    }
+  }
+  assert.equal(seen.size, 2);
   assert.deepEqual(failed, []);
 });

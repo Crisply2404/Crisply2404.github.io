@@ -34,12 +34,11 @@ export function corridorBlocks(): BlockData[] {
   for (let gz = Math.ceil((corridorEndZ + 20) / 40); gz <= Math.floor((corridorStartZ - 20) / 40); gz += 1) {
     for (let gx = -2; gx <= 2; gx += 1) blocks.push({ gx, gy: 0, gz, type: 'standard' });
   }
-  blocks.push(
-    { gx: -4, gy: 0, gz: -3, type: 'standard' },
-    { gx: 4, gy: 0, gz: -8, type: 'standard' },
-    { gx: -4, gy: 1, gz: -3, type: 'spike' },
-    { gx: 4, gy: 1, gz: -8, type: 'spike' },
-  );
+  // 每扇门的正对面、隔开一格浮着一块带尖刺的方块。门后的视线只往门那一侧伸，正对面的东西永远不会被视线切开。
+  for (const door of doors) {
+    const gx = door.side === 'left' ? 4 : -4, gz = Math.round(door.z / 40);
+    blocks.push({ gx, gy: 0, gz, type: 'standard' }, { gx, gy: 1, gz, type: 'spike' });
+  }
   return blocks;
 }
 

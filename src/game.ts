@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PresenceClient } from './presence';
 import { fixedStep, playerRadius, spawn } from './sceneConfig';
 import type { AvatarState, DoorGraphics } from './types';
+import type { Segment } from './mono/blocks';
 import { CONFIG, VIEWPORT, controlModeOrder, movementDirection, type WasdOrientation } from './mono/config';
 import { VisualBuilder } from './mono/objects';
 import { doorGraphics } from './mono/door-graphics';
@@ -35,7 +36,8 @@ interface DoorState {
   tangent: THREE.Vector3; facing: number; open: number; swing: number; solid: Colliders | undefined;
 }
 // 透过一扇开着的门看到另一个房间：planes 围出视线能到的楔形，offset 是把那个房间画到门后所用的平移。
-interface DoorView { door: DoorState; other: string; offset: THREE.Vector3; planes: THREE.Plane[] }
+interface DoorView { door: DoorState; other: string; offset: THREE.Vector3; planes: THREE.Plane[];
+  sights: { post: THREE.Vector3; direction: THREE.Vector3 }[] }
 // 井里下落时画面变白再变回来的高度区间：在最白的时候换成花园的画面。
 const whiteStart = -200, whiteFull = -700, whiteEnd = gardenArrival.y + 140;
 // 门从球离它 130 时开始打开，离它 50 时完全打开；走进页面房间这么深以后镜头转向那张纸。
@@ -64,6 +66,7 @@ export class GameScene {
   private readonly ripple = new NavigationRipple(this.blocks);
   private readonly rooms = new Map<string, THREE.Group>();
   private readonly doors: DoorState[] = [];
+  private readonly sightGuides: THREE.Mesh[] = [];
   private gardenGround!: THREE.Group;
   private readonly machines: { mechanism: Mechanism; objects: THREE.Group; marks: THREE.Mesh[]; colliders: Colliders | undefined }[] = [];
   private readonly checkpointMarkers: CheckpointMarker[] = [];
@@ -183,6 +186,15 @@ export class GameScene {
       this.scene.add(group);
     }
     this.scene.add(this.ripple);
+    // 视线引导：每 18 单位一段 9 单位长的虚线，沿本地 x 轴伸出 480 单位，线宽和门内图形相同。
+    for (let index = 0; index < 2; index += 1) {
+      const dashes: Segment[] = [];
+      for (let start = 10; start < 480; start += 18) dashes.push([new THREE.Vector3(start, 0, 0), new THREE.Vector3(start + 9, 0, 0)]);
+      const guide = this.visualBuilder.createStroke(dashes);
+      guide.material = this.rendering.doorTitle;
+      guide.name = 'SightGuide'; guide.visible = false;
+      this.sightGuides.push(guide); this.scene.add(guide);
+    }
     // 花园的地面由花园自己绘制，这份方块只用来接收点击。
     this.gardenGround = this.visualBuilder.createLevelMesh([...gardenFloor, ...gardenSeat]);
     this.gardenGround.updateMatrixWorld(true);
@@ -473,7 +485,10 @@ export class GameScene {
       // 门扇朝背离球的一侧转开，开着的过程中保持这个方向。
       if (open > 0 && door.open === 0) door.swing = (front ? 1 : -1) * door.facing;
       door.open = open;
-      for (const leaf of door.leaves) leaf.rotation.y = Math.PI / 2 * open * door.swing;
+      for (const leaf of door.leaves) {
+        leaf.rotation.y = Math.PI / 2 * open * door.swing;
+        leaf.getObjectByName('DoorLeafEdge')!.visible = open > 0.01;
+      }
       if (open >= 0.9 && door.solid) {
         this.physics.removeBlocks(door.solid); door.solid = undefined;
       } else if (open < 0.9 && !door.solid) {
@@ -553,6 +568,7 @@ export class GameScene {
     const toward = portal.normal.clone().multiplyScalar(front ? -1 : 1);
     const planes = [new THREE.Plane().setFromNormalAndCoplanarPoint(toward, center)];
     const eye = this.player.pos.clone().setY(center.y);
+    const sights: { post: THREE.Vector3; direction: THREE.Vector3 }[] = [];
     if (eye.clone().sub(center).dot(toward) < -2) {
       const posts = [-1, 1].map((side) => center.clone().addScaledVector(door.tangent, side * 29 * door.open));
       posts.forEach((post, index) => {
@@ -560,11 +576,23 @@ export class GameScene {
         const normal = new THREE.Vector3(sight.z, 0, -sight.x).normalize();
         if (normal.dot(posts[1 - index].clone().sub(eye)) < 0) normal.negate();
         planes.push(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, eye));
+        sights.push({ post, direction: sight.setY(0).normalize() });
       });
     }
     while (planes.length < 3) planes.push(new THREE.Plane(up, 1e9));
     const offset = front ? portal.position.clone().sub(portal.twin) : portal.twin.clone().sub(portal.position);
-    return { door, other: front ? portal.back : portal.front, offset, planes };
+    return { door, other: front ? portal.back : portal.front, offset, planes, sights };
+  }
+
+  // 视线的两条边：从门框两侧沿视线伸进门后的虚线，告诉人看得见的部分到哪里为止。
+  private updateSightGuides(): void {
+    this.sightGuides.forEach((guide, index) => {
+      const sight = this.view?.sights[index];
+      guide.visible = Boolean(sight);
+      if (!sight) return;
+      guide.position.copy(sight.post).setY(sight.post.y - playerRadius + 0.8);
+      guide.rotation.set(0, Math.atan2(-sight.direction.z, sight.direction.x), 0);
+    });
   }
 
   // 画面所依据的全部状态。和上一次画的一样、也没有正在播放的动画时，这一帧不重画。
@@ -671,7 +699,8 @@ export class GameScene {
       this.garden!.render(this.camera, balls, delta);
     } else {
       const here = this.roomGroup(this.room);
-      const free = [this.localAvatar, this.ripple, ...this.doors.flatMap((door) => door.gates.filter((gate) => gate.parent === this.scene))];
+      this.updateSightGuides();
+      const free = [this.localAvatar, this.ripple, ...this.sightGuides, ...this.doors.flatMap((door) => door.gates.filter((gate) => gate.parent === this.scene))];
       const passes: RenderPass[] = this.view ? [
         { objects: [here], mode: 2, planes: this.view.planes },
         { objects: [this.roomGroup(this.view.other)], mode: 1, planes: this.view.planes },

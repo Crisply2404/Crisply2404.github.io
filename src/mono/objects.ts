@@ -146,6 +146,11 @@ export class VisualBuilder {
     panel.name = 'OpaqueInterior'; panel.position.set(29, 36, 0);
     panel.layers.set(2);
     leaf.add(panel);
+    // 门扇转开时画出它的四条边；关着时这四条边和门框重合，不画。
+    const corners = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(58, 0, 0), new THREE.Vector3(58, 72, 0), new THREE.Vector3(0, 72, 0)];
+    const edge = this.createStroke(corners.map((point, index) => [point, corners[(index + 1) % 4]]));
+    edge.name = 'DoorLeafEdge'; edge.visible = false;
+    leaf.add(edge);
     group.add(leaf, this.createGateFrame());
     if (graphics) {
       if (graphics.title) group.add(this.createDoorTitle(graphics.title));

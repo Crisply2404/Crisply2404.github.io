@@ -62,6 +62,9 @@ One side of a Door: the outdoors (Corridor and Tower zone), the Well room, the C
 The part of the Room behind an open Door that the ball can see: beyond the Door's plane and between the two sight lines from the ball through the edges of the opening. It starts as a narrow strip straight ahead, widens as the ball approaches, is half of each Room in the doorway, and narrows again behind the ball after it passes. Nothing outside it is drawn.
 _Avoid_: transition, fade, wipe
 
+**Sight guide**:
+The two dashed lines on the floor that continue a Line of sight's edges from the Door's posts into the other Room, showing where the visible part ends.
+
 **Page sheet**:
 The Room behind a site Door: a sheet lying on the ground that shows the page, with its title and one line per article, or the Door's symbol enlarged. Once the ball has walked deep enough onto it, the view turns to face the sheet and the real page replaces it.
 

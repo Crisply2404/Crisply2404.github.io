@@ -31,5 +31,5 @@ npm run build
 
 ## Deployment
 
-The Pages workflow creates the public site and builds the private `Crisply2404/chuan-zi` repository into `/chuan-zi/`. Configure `CHUAN_ZI_TOKEN`, `VITE_PRESENCE_WS_URL`, and `CHUAN_ZI_WS_URL` in the public repository secrets. The token needs read access to the private repository.
+The Pages workflow creates the public site and builds the public `Crisply2404/chuan-zi` repository into `/chuan-zi/`. Configure `VITE_PRESENCE_WS_URL` and `CHUAN_ZI_WS_URL` in the repository secrets.
 

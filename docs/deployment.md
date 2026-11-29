@@ -6,7 +6,6 @@ Create the public `Crisply2404/Crisply2404.github.io` repository and enable GitH
 
 Set these repository secrets:
 
-- `CHUAN_ZI_TOKEN`: a token with read access to the private `Crisply2404/chuan-zi` repository.
 - `VITE_PRESENCE_WS_URL`: the public WSS endpoint for the personal site presence relay.
 - `CHUAN_ZI_WS_URL`: the public WSS endpoint used by the `chuan-zi` build.
 
@@ -14,13 +13,13 @@ Markdown articles live in `src/content/notes/` and `src/content/essays/`. The fi
 
 `local-drafts/` contains local Markdown awaiting publication and its `assets/` directory. Git ignores the entire directory. It is outside the content directories and the public asset directory, so it does not enter the site build. Imported originals are preserved separately under the ignored `.work/windows-desktop-originals/` directory.
 
-The workflow checks out the private source into its temporary build workspace, runs its build, and copies only `dist/` into the Pages artifact at `/chuan-zi/`.
+The workflow checks out the public `Crisply2404/chuan-zi` source without a token into its temporary build workspace, runs its build, and copies only `dist/` into the Pages artifact at `/chuan-zi/`.
 
-The nested local `chuan-zi/` folder has its own Git repository. The main site's `.gitignore` excludes its files; `.vscode/settings.json` tells this workspace to ignore the nested repository in Source Control. Pages builds use the committed private revision selected by the `CHUAN_ZI_REF` repository variable. Manual workflow runs can select another private branch or commit through the `chuan_zi_ref` input. Local updates must be committed and pushed to that private repository before Actions can build them.
+The nested local `chuan-zi/` folder has its own Git repository. The main site's `.gitignore` excludes its files; `.vscode/settings.json` tells this workspace to ignore the nested repository in Source Control. Pages builds use the committed revision selected by the `CHUAN_ZI_REF` repository variable. Manual workflow runs can select another branch or commit through the `chuan_zi_ref` input. Local updates must be committed and pushed to the `chuan-zi` repository before Actions can build them.
 
-`glyphs-source.zip` is an approved public download linked from the project's data and license page. It contains original glyph data, generated glyph JSON, licenses and two generator scripts. The `CHUAN_ZI_REF` variable selects private commit `c33eaf2e4960ea8e47b02a67d96f95f98e4c7862`, and `CHUAN_ZI_WS_URL` is configured as `wss://chuan-zi-online.tcoinsm.workers.dev/ws` so the published webpage connects to the existing game service. The original local project files remain unchanged.
+`glyphs-source.zip` is an approved public download linked from the project's data and license page. It contains original glyph data, generated glyph JSON, licenses and two generator scripts. The `CHUAN_ZI_REF` variable selects commit `c33eaf2e4960ea8e47b02a67d96f95f98e4c7862`, and `CHUAN_ZI_WS_URL` is configured as `wss://chuan-zi-online.tcoinsm.workers.dev/ws` so the published webpage connects to the existing game service. The original local project files remain unchanged.
 
-The workflow listens for pushes to this site's `main` branch and manual runs. A push to the private project does not trigger this workflow. Publishing a newly selected private commit requires updating `CHUAN_ZI_REF` and running `deploy.yml`, or providing the commit through its `chuan_zi_ref` input.
+The workflow listens for pushes to this site's `main` branch and manual runs. A push to the `chuan-zi` repository does not trigger this workflow. Publishing a newly selected commit requires updating `CHUAN_ZI_REF` and running `deploy.yml`, or providing the commit through its `chuan_zi_ref` input.
 
 ## Hockey
 
